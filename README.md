@@ -36,6 +36,20 @@ ssh zdmadmin@<VM_IP> "sudo su - zdmuser -c 'zdmcli query image'"
 
 ## Architecture
 
+### Infrastructure Diagram
+
+![Azure Architecture Diagram](./diagrams/azure-architecture.png)
+
+> 📋 **Diagram Source**: [azure-architecture.drawio](./diagrams/azure-architecture.drawio) - Open with Draw.io for editing
+
+The diagram shows the complete Azure infrastructure deployed by Terraform and configured by Ansible:
+- **Azure Resources**: Resource Group, VNet, Subnet, NSG, Public IP, VM, Managed Disks, Managed Identity
+- **Security Features**: JIT SSH Access Policy, Auto-Shutdown Schedule, Network Security Rules
+- **Ansible Configuration**: 6-step automated configuration (User, OS, Network, System, ZDM Install, SSH Keys)
+- **Control Plane Architecture**: Execution from external laptop/bastion
+
+### VM Configuration
+
 Oracle Linux 8 VM with ZDM 21.5.2, 2GB swap, automated package installation, and service configuration.
 
 ```

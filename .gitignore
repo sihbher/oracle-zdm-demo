@@ -16,6 +16,10 @@ crash.*.log
 *.swo
 *~
 
+# Draw.io backup files
+*.drawio.bkp
+.*.drawio.bkp
+
 # OS files
 .DS_Store
 Thumbs.db
