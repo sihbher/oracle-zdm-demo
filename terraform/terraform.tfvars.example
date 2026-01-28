@@ -1,0 +1,54 @@
+# ============================================================================
+# Terraform Variables - Example Values
+# ============================================================================
+# Copy this file to terraform.tfvars and customize for your environment
+# ============================================================================
+
+# Resource Group Configuration
+resource_group_name = "rg-zdm-migration"
+location            = "eastus"
+
+# Tagging
+tags = {
+  Environment = "Migration"
+  Purpose     = "Oracle-ZDM-ServiceHost"
+  Project     = "Oracle-to-Azure-Migration"
+  ManagedBy   = "Terraform"
+  CostCenter  = "IT-Database"
+}
+
+# Network Configuration
+vnet_name              = "vnet-zdm-migration"
+vnet_address_space     = "10.2.0.0/16"
+subnet_name            = "snet-zdm-host"
+subnet_address_prefix  = "10.2.1.0/24"
+
+# Security - SSH Access
+# IMPORTANT: Replace with your actual IP addresses for production
+allowed_ssh_sources = [
+  "0.0.0.0/0"  # Replace with your IP: "1.2.3.4/32"
+]
+
+# VM Configuration
+vm_name        = "vm-zdm-service-host"
+vm_size        = "Standard_D4s_v3"  # 4 vCPUs, 16 GB RAM (recommended)
+admin_username = "zdmadmin"
+
+# SSH Key Configuration
+# Option 1: Provide path to public key file (recommended)
+ssh_public_key_path = "~/.ssh/id_rsa.pub"
+
+# Option 2: Provide public key content directly (uncomment to use)
+# ssh_public_key = "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABAQ..."
+
+# Oracle Linux Configuration
+oracle_linux_sku = "ol8-lvm-gen2"  # Oracle Linux 8 with LVM
+
+# Disk Configuration
+os_disk_type       = "Premium_LRS"
+os_disk_size_gb    = 64
+data_disk_type     = "Premium_LRS"
+data_disk_size_gb  = 128  # For ZDM software, logs, and temp files
+
+# ZDM Setup
+enable_auto_setup = true  # Automatically configure disk on first boot

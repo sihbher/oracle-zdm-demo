@@ -1,0 +1,15 @@
+# Ansible Inventory Example
+# Copy this file: cp ansible/inventory.ini.example ansible/inventory.ini
+# Then update with your actual values
+
+[zdm_hosts]
+vm-zdm-host ansible_host=<YOUR_ZDM_PUBLIC_IP> ansible_user=zdmadmin ansible_ssh_private_key_file=~/.ssh/your_ssh_key
+
+# Example for multiple hosts:
+# [zdm_hosts]
+# zdm-host-1 ansible_host=203.0.113.10 ansible_user=zdmadmin
+# zdm-host-2 ansible_host=203.0.113.11 ansible_user=zdmadmin
+#
+# [zdm_hosts:vars]
+# ansible_ssh_private_key_file=~/.ssh/your_ssh_key
+# ansible_python_interpreter=/usr/bin/python3

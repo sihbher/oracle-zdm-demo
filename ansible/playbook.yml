@@ -1,0 +1,258 @@
+---
+# =============================================================================
+# Oracle ZDM Service Host Configuration Playbook
+# =============================================================================
+# This playbook orchestrates the complete ZDM deployment using Ansible roles
+# Based on ZDM_Runbook_Comments.md - Sections 3.1 & 3.2
+# 
+# Execution Order:
+#   1. zdm_user_setup      - Section 3.1: User, group, directories, environment
+#   2. zdm_os_requirements - Section 3.2: OS validation, packages, kernel, firewall
+#   3. zdm_network_config  - Section 3.2: /etc/hosts, DNS, connectivity
+#   4. system_setup        - Additional system configuration (disk, etc.)
+#   5. zdm_install         - ZDM software installation and configuration
+#
+# Usage:
+#   ansible-playbook -i inventory/hosts.ini playbook.yml
+#   ansible-playbook -i inventory/hosts.ini playbook.yml --check (dry-run)
+#   ansible-playbook -i inventory/hosts.ini playbook.yml --tags "prerequisites"
+#   ansible-playbook -i inventory/hosts.ini playbook.yml -vvv (verbose)
+# =============================================================================
+
+- name: Oracle ZDM Complete Deployment
+  hosts: zdm_hosts
+  become: true
+  gather_facts: true
+  
+  vars_files:
+    - group_vars/zdm_hosts.yml
+  
+  vars:
+    # Data disk configuration (for system_setup role)
+    data_disk_device: "/dev/sdc"
+    zdm_mount_point: "/u01"
+    admin_user: "{{ ansible_user }}"
+    log_file: "/var/log/zdm-ansible-setup.log"
+  
+  pre_tasks:
+    - name: Display deployment information
+      ansible.builtin.debug:
+        msg:
+          - "=========================================="
+          - "   ORACLE ZDM COMPLETE DEPLOYMENT"
+          - "=========================================="
+          - "Target Host: {{ inventory_hostname }} ({{ ansible_host }})"
+          - "Ansible User: {{ ansible_user }}"
+          - "Date: {{ ansible_date_time.iso8601 }}"
+          - "ZDM Version: {{ zdm_version | default('21.4') }}"
+          - "=========================================="
+          - "Deployment Steps:"
+          - "  1. ✓ ZDM User Setup (Section 3.1)"
+          - "  2. ✓ OS Requirements (Section 3.2)"
+          - "  3. ✓ Network Configuration (Section 3.2)"
+          - "  4. ✓ System Setup (Disk, Firewall)"
+          - "  5. ✓ ZDM Installation (Section 4.1)"
+          - "  6. ✓ SSH Key Setup (Section 4.2)"
+          - "=========================================="
+      tags: always
+
+    - name: Verify connectivity
+      ansible.builtin.ping:
+      tags: always
+
+  roles:
+    # Section 3.1: User and Directory Setup
+    - role: zdm_user_setup
+      tags: ['prerequisites', 'user', 'section-3.1', 'step1']
+    
+    # Section 3.2: OS Requirements
+    - role: zdm_os_requirements
+      tags: ['prerequisites', 'os', 'packages', 'section-3.2', 'step2']
+    
+    # Section 3.2: Network Configuration
+    - role: zdm_network_config
+      tags: ['prerequisites', 'network', 'hosts', 'section-3.2', 'step3']
+    
+    # Additional System Configuration
+    - role: system_setup
+      tags: ['system', 'base', 'disk', 'step4']
+    
+    # Section 4.1: ZDM Software Installation
+    - role: zdm_install
+      tags: ['zdm', 'install', 'software', 'section-4.1', 'step5']
+    
+    # Section 4.2: SSH Key Configuration
+    - role: zdm_ssh_key_setup
+      tags: ['zdm', 'ssh', 'keys', 'section-4.2', 'step6']
+  
+  post_tasks:
+    - name: Generate comprehensive deployment report
+      ansible.builtin.copy:
+        dest: "/var/log/zdm_deployment_report_{{ ansible_date_time.iso8601_basic_short }}.txt"
+        mode: "0644"
+        content: |
+          ========================================
+          ORACLE ZDM DEPLOYMENT REPORT
+          ========================================
+          
+          Date: {{ ansible_date_time.iso8601 }}
+          Host: {{ inventory_hostname }} ({{ ansible_host }})
+          OS: {{ ansible_distribution }} {{ ansible_distribution_version }}
+          Kernel: {{ ansible_kernel }}
+          Deployment User: {{ ansible_user }}
+          
+          ========================================
+          SECTION 3.1: USER CONFIGURATION
+          ========================================
+          ✓ Group: {{ zdm_group }} (GID: {{ zdm_group_gid }})
+          ✓ User: {{ zdm_user }} (UID: {{ zdm_user_uid }})
+          ✓ Home: {{ zdm_user_home }}
+          ✓ Resource Limits: Configured
+          ✓ Sudo Access: Minimal privileges
+          
+          ========================================
+          SECTION 3.1: DIRECTORY STRUCTURE
+          ========================================
+          ✓ ZDM Home: {{ zdm_home }}
+          ✓ ZDM Base: {{ zdm_base }}
+          ✓ Software: {{ zdm_software_dir }}
+          ✓ Environment: {{ zdm_user_home }}/.zdm_env
+          
+          ========================================
+          SECTION 3.2: OS REQUIREMENTS
+          ========================================
+          ✓ OS Validation: {{ ansible_distribution }} {{ ansible_distribution_version }}
+          ✓ Storage: Validated ({{ zdm_min_storage_gb }}GB minimum)
+          ✓ SELinux: {{ zdm_selinux_state }}
+          ✓ Firewall: Configured (ports {{ zdm_firewall_ports | join(', ') }})
+          ✓ Time Sync: chronyd active
+          ✓ Kernel Parameters: Network tuning applied
+          ✓ Packages: Required packages installed
+          
+          ========================================
+          SECTION 3.2: NETWORK CONFIGURATION
+          ========================================
+          ✓ Hostname: {{ ansible_hostname }}
+          ✓ IP Address: {{ ansible_default_ipv4.address | default('N/A') }}
+          ✓ /etc/hosts: {{ zdm_hosts_entries | length }} entries configured
+          ✓ Name Resolution: Validated
+          ✓ Connectivity: Tested
+          
+          ========================================
+          SYSTEM INFORMATION
+          ========================================
+          CPUs: {{ ansible_processor_vcpus }}
+          Memory: {{ ansible_memtotal_mb }}MB
+          Architecture: {{ ansible_architecture }}
+          
+          ========================================
+          DEPLOYMENT STATUS
+          ========================================
+          ✓ Prerequisites: COMPLETE
+          ✓ User Setup: COMPLETE
+          ✓ OS Requirements: COMPLETE
+          ✓ Network Config: COMPLETE
+          {% if system_setup_role_exists | default(false) %}
+          ✓ System Setup: COMPLETE
+          {% else %}
+          ⏳ System Setup: SKIPPED (role not found)
+          {% endif %}
+          {% if zdm_install_role_exists | default(false) %}
+          ✓ ZDM Installation: COMPLETE
+          {% else %}
+          ⏳ ZDM Installation: PENDING
+          {% endif %}
+          
+          ========================================
+          VALIDATION CHECKS
+          ========================================
+          ✓ All prerequisite checks passed
+          ✓ System ready for ZDM installation
+          
+          ========================================
+          NEXT STEPS
+          ========================================
+          {% if not (zdm_install_role_exists | default(false)) %}
+          1. Download ZDM Software:
+             URL: https://www.oracle.com/database/technologies/rac/zdm-downloads.html
+             Destination: {{ zdm_software_dir }}
+             
+          2. Verify checksums:
+             cd {{ zdm_software_dir }}
+             sha256sum zdm21.4.zip
+             
+          3. Run ZDM installation:
+             ansible-playbook -i inventory/hosts.ini playbook.yml --tags "install"
+             
+          4. Configure SSH keys:
+             - Generate RSA keys in PEM format (4096-bit)
+             - Distribute to source and target hosts
+             - Test passwordless authentication
+             
+          5. Prepare source database:
+             - Enable ARCHIVELOG mode
+             - Configure TDE
+             - Set up Data Guard
+             
+          6. Prepare target database:
+             - Configure listener
+             - Set up Data Guard broker
+             - Test connectivity
+          {% else %}
+          ✓ ZDM Installation Complete!
+          
+          Next steps:
+          1. Start ZDM Service:
+             su - {{ zdm_user }}
+             $ZDM_HOME/bin/zdmservice start
+             
+          2. Verify ZDM Status:
+             $ZDM_HOME/bin/zdmservice status
+             
+          3. Configure SSH keys between hosts
+             
+          4. Create migration response file
+             
+          5. Run evaluation:
+             $ZDM_HOME/bin/zdmcli migrate database -eval
+          {% endif %}
+          
+          ========================================
+          SUPPORT INFORMATION
+          ========================================
+          Log File: {{ log_file }}
+          Report: /var/log/zdm_deployment_report_{{ ansible_date_time.iso8601_basic_short }}.txt
+          ZDM Documentation: https://docs.oracle.com/en/database/oracle/zero-downtime-migration/
+          Support Doc: 2463574.1 (ZDM Compatibility Matrix)
+          
+          ========================================
+          END OF REPORT
+          ========================================
+      tags: always
+
+    - name: Display deployment summary
+      ansible.builtin.debug:
+        msg:
+          - "=========================================="
+          - "   DEPLOYMENT COMPLETED SUCCESSFULLY"
+          - "=========================================="
+          - "✓ All prerequisite configurations applied"
+          - "✓ System validated and ready for ZDM"
+          - ""
+          - "📄 Report saved to:"
+          - "   /var/log/zdm_deployment_report_{{ ansible_date_time.iso8601_basic_short }}.txt"
+          - ""
+          - "🔧 ZDM Environment:"
+          - "   User: {{ zdm_user }}"
+          - "   Home: {{ zdm_home }}"
+          - "   Base: {{ zdm_base }}"
+          - ""
+          - "📋 Available tags for re-run:"
+          - "   --tags prerequisites  (all 3.1 & 3.2 steps)"
+          - "   --tags user          (user setup only)"
+          - "   --tags os            (OS requirements only)"
+          - "   --tags network       (network config only)"
+          - "   --tags install       (ZDM installation)"
+          - ""
+          - "=========================================="
+      tags: always

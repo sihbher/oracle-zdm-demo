@@ -1,0 +1,43 @@
+---
+# Default variables for zdm_user_setup role
+# These can be overridden in group_vars or host_vars
+
+# User and Group Configuration
+zdm_group: "zdm"
+zdm_group_gid: 54322
+zdm_user: "zdmuser"
+zdm_user_uid: 54321
+zdm_user_home: "/home/zdmuser"
+zdm_user_shell: "/bin/bash"
+zdm_user_comment: "Oracle ZDM Service Account"
+
+# Password Policy
+zdm_user_password_max_days: 90
+zdm_user_password_min_days: 1
+zdm_user_password_warn_age: 7
+
+# Directory Structure
+zdm_base_dir: "/u01/app"
+zdm_home: "{{ zdm_base_dir }}/zdmhome"
+zdm_base: "{{ zdm_base_dir }}/zdmbase"
+zdm_software_dir: "{{ zdm_base_dir }}/software"
+
+# Permissions
+zdm_dir_mode: "0755"
+
+# Resource Limits
+zdm_user_limits:
+  - { domain: "{{ zdm_user }}", type: "soft", item: "nofile", value: "65536" }
+  - { domain: "{{ zdm_user }}", type: "hard", item: "nofile", value: "65536" }
+  - { domain: "{{ zdm_user }}", type: "soft", item: "nproc", value: "16384" }
+  - { domain: "{{ zdm_user }}", type: "hard", item: "nproc", value: "16384" }
+  - { domain: "{{ zdm_user }}", type: "soft", item: "stack", value: "10240" }
+  - { domain: "{{ zdm_user }}", type: "hard", item: "stack", value: "32768" }
+
+# Sudo Commands
+zdm_sudo_commands:
+  - /bin/systemctl status zdmservice
+  - /bin/systemctl start zdmservice
+  - /bin/systemctl stop zdmservice
+  - /bin/date
+  - /usr/bin/rpm -qa

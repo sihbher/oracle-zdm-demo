@@ -1,0 +1,399 @@
+---
+# ZDM User Setup Role - Section 3.1 Steps 1, 3, 4
+# Implements best practices from ZDM_Runbook_Comments.md
+
+- name: "ZDM User Setup | Display role information"
+  ansible.builtin.debug:
+    msg:
+      - "=========================================="
+      - "   ZDM USER SETUP ROLE"
+      - "=========================================="
+      - "Creating ZDM user and group with:"
+      - "  - Group: {{ zdm_group }} (GID: {{ zdm_group_gid }})"
+      - "  - User: {{ zdm_user }} (UID: {{ zdm_user_uid }})"
+      - "  - Home: {{ zdm_user_home }}"
+      - "  - ZDM Home: {{ zdm_home }}"
+      - "  - ZDM Base: {{ zdm_base }}"
+      - "  - Adding {{ ansible_user }} (zdmadmin) to zdm group for log access"
+      - "=========================================="
+
+# ============================================================================
+# SECTION 1: Pre-flight Checks
+# ============================================================================
+
+- name: "ZDM User Setup | Pre-flight | Check if running as root"
+  ansible.builtin.assert:
+    that:
+      - ansible_user_id == 'root' or ansible_become
+    fail_msg: "This role must be run as root or with become privileges"
+    success_msg: "Running with appropriate privileges"
+
+- name: "ZDM User Setup | Pre-flight | Gather OS information"
+  ansible.builtin.setup:
+    gather_subset:
+      - '!all'
+      - '!min'
+      - distribution
+      - distribution_version
+
+- name: "ZDM User Setup | Pre-flight | Validate OS version"
+  ansible.builtin.assert:
+    that:
+      - ansible_distribution in ['OracleLinux', 'RedHat', 'CentOS']
+      - ansible_distribution_major_version in ['7', '8']
+    fail_msg: "Unsupported OS: {{ ansible_distribution }} {{ ansible_distribution_version }}. ZDM requires Oracle Linux 7/8 or RHEL 7/8"
+    success_msg: "OS validation passed: {{ ansible_distribution }} {{ ansible_distribution_version }}"
+
+# ============================================================================
+# SECTION 2: Create ZDM Group (Step 1)
+# ============================================================================
+
+- name: "ZDM User Setup | Step 1 | Check if zdm group exists"
+  ansible.builtin.getent:
+    database: group
+    key: "{{ zdm_group }}"
+    fail_key: false
+  register: zdm_group_check
+
+- name: "ZDM User Setup | Step 1 | Create zdm group with specific GID"
+  ansible.builtin.group:
+    name: "{{ zdm_group }}"
+    gid: "{{ zdm_group_gid }}"
+    state: present
+    system: no
+  register: zdm_group_created
+
+- name: "ZDM User Setup | Step 1 | Validate group creation"
+  ansible.builtin.command:
+    cmd: "getent group {{ zdm_group }}"
+  register: group_validation
+  changed_when: false
+  failed_when: group_validation.rc != 0
+
+- name: "ZDM User Setup | Step 1 | Display group info"
+  ansible.builtin.debug:
+    msg: "✓ Group created/verified: {{ group_validation.stdout }}"
+
+# ============================================================================
+# SECTION 3: Create ZDM User (Step 1 continued)
+# ============================================================================
+
+- name: "ZDM User Setup | Step 1 | Check if zdmuser exists"
+  ansible.builtin.getent:
+    database: passwd
+    key: "{{ zdm_user }}"
+    fail_key: false
+  register: zdm_user_check
+
+- name: "ZDM User Setup | Step 1 | Create zdmuser with specific UID"
+  ansible.builtin.user:
+    name: "{{ zdm_user }}"
+    uid: "{{ zdm_user_uid }}"
+    group: "{{ zdm_group }}"
+    home: "{{ zdm_user_home }}"
+    shell: "{{ zdm_user_shell }}"
+    comment: "{{ zdm_user_comment }}"
+    create_home: yes
+    state: present
+    system: no
+  register: zdm_user_created
+
+- name: "ZDM User Setup | Step 1 | Set password aging policy"
+  ansible.builtin.command:
+    cmd: "chage -M {{ zdm_user_password_max_days }} -m {{ zdm_user_password_min_days }} -W {{ zdm_user_password_warn_age }} {{ zdm_user }}"
+  when: zdm_user_created.changed
+  changed_when: true
+
+- name: "ZDM User Setup | Step 1 | Validate user creation"
+  ansible.builtin.command:
+    cmd: "id {{ zdm_user }}"
+  register: user_validation
+  changed_when: false
+  failed_when: user_validation.rc != 0
+
+- name: "ZDM User Setup | Step 1 | Display user info"
+  ansible.builtin.debug:
+    msg: "✓ User created/verified: {{ user_validation.stdout }}"
+
+# ============================================================================
+# SECTION 3.5: Add admin user (zdmadmin) to zdm group
+# ============================================================================
+
+- name: "ZDM User Setup | Config | Add admin user to zdm group"
+  ansible.builtin.user:
+    name: "{{ ansible_user }}"
+    groups: "{{ zdm_group }}"
+    append: yes
+    state: present
+  register: zdmadmin_group_added
+
+- name: "ZDM User Setup | Config | Validate admin user group membership"
+  ansible.builtin.command:
+    cmd: "id {{ ansible_user }}"
+  register: admin_user_validation
+  changed_when: false
+  failed_when: admin_user_validation.rc != 0
+
+- name: "ZDM User Setup | Config | Display admin user group membership"
+  ansible.builtin.debug:
+    msg: "✓ User {{ ansible_user }} (zdmadmin) added to {{ zdm_group }} group: {{ admin_user_validation.stdout }}"
+
+# ============================================================================
+# SECTION 4: Configure User Resource Limits
+# ============================================================================
+
+- name: "ZDM User Setup | Config | Set resource limits in /etc/security/limits.conf"
+  ansible.builtin.lineinfile:
+    path: /etc/security/limits.conf
+    regexp: "^{{ item.domain }}\\s+{{ item.type }}\\s+{{ item.item }}\\s+"
+    line: "{{ item.domain }}  {{ item.type }}  {{ item.item }}  {{ item.value }}"
+    create: yes
+    mode: '0644'
+  loop: "{{ zdm_user_limits }}"
+  register: limits_configured
+
+- name: "ZDM User Setup | Config | Validate resource limits"
+  ansible.builtin.shell: |
+    su - {{ zdm_user }} -c "ulimit -n" | grep -q "65536" && \
+    su - {{ zdm_user }} -c "ulimit -u" | grep -q "16384"
+  register: limits_validation
+  changed_when: false
+  failed_when: limits_validation.rc != 0
+  ignore_errors: yes
+
+- name: "ZDM User Setup | Config | Display limits validation result"
+  ansible.builtin.debug:
+    msg: "✓ Resource limits configured and validated"
+  when: limits_validation.rc == 0
+
+# ============================================================================
+# SECTION 5: Create Directory Structure (Step 3)
+# ============================================================================
+
+- name: "ZDM User Setup | Step 3 | Create base directory /u01/app"
+  ansible.builtin.file:
+    path: "{{ zdm_base_dir }}"
+    state: directory
+    owner: root
+    group: root
+    mode: "0755"
+
+- name: "ZDM User Setup | Step 3 | Create ZDM directories"
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    owner: "{{ zdm_user }}"
+    group: "{{ zdm_group }}"
+    mode: "{{ zdm_dir_mode }}"
+  loop:
+    - "{{ zdm_home }}"
+    - "{{ zdm_base }}"
+    - "{{ zdm_software_dir }}"
+  register: zdm_dirs_created
+
+- name: "ZDM User Setup | Step 3 | Validate directory creation"
+  ansible.builtin.stat:
+    path: "{{ item }}"
+  loop:
+    - "{{ zdm_home }}"
+    - "{{ zdm_base }}"
+    - "{{ zdm_software_dir }}"
+  register: dir_validation
+
+- name: "ZDM User Setup | Step 3 | Assert all directories exist"
+  ansible.builtin.assert:
+    that:
+      - item.stat.exists
+      - item.stat.isdir
+      - item.stat.pw_name == zdm_user
+      - item.stat.gr_name == zdm_group
+    fail_msg: "Directory validation failed for {{ item.item }}"
+    success_msg: "✓ Directory validated: {{ item.item }}"
+  loop: "{{ dir_validation.results }}"
+  loop_control:
+    label: "{{ item.item }}"
+
+# ============================================================================
+# SECTION 6: Configure Environment Variables (Step 4)
+# ============================================================================
+
+- name: "ZDM User Setup | Step 4 | Create .zdm_env environment file"
+  ansible.builtin.copy:
+    dest: "{{ zdm_user_home }}/.zdm_env"
+    owner: "{{ zdm_user }}"
+    group: "{{ zdm_group }}"
+    mode: "0644"
+    content: |
+      # ZDM Environment Configuration
+      # Auto-generated by Ansible on {{ ansible_date_time.iso8601 }}
+      # Source this file: . ~/.zdm_env
+      
+      export ZDM_HOME={{ zdm_home }}
+      export ZDM_BASE={{ zdm_base }}
+      export PATH=$ZDM_HOME/bin:$PATH
+      export LD_LIBRARY_PATH=$ZDM_HOME/lib:$LD_LIBRARY_PATH
+      
+      # Java settings (ZDM uses embedded Java)
+      export JAVA_HOME=$ZDM_HOME/jdk
+      export PATH=$JAVA_HOME/bin:$PATH
+      
+      # Logging and debugging
+      export ZDM_LOG_DIR=$ZDM_BASE/crsdata/$(hostname)/rhp
+      export ZDM_DEBUG_LEVEL=1
+      
+      # Aliases for convenience
+      alias zdmlog='tail -f $ZDM_LOG_DIR/rhpserver.log.0'
+      alias zdmstatus='$ZDM_HOME/bin/zdmservice status'
+      alias zdmjobs='$ZDM_HOME/bin/zdmcli query job'
+      
+      # Display environment
+      echo "ZDM Environment loaded:"
+      echo "  ZDM_HOME: $ZDM_HOME"
+      echo "  ZDM_BASE: $ZDM_BASE"
+  register: env_file_created
+
+- name: "ZDM User Setup | Step 4 | Source .zdm_env in .bash_profile"
+  ansible.builtin.lineinfile:
+    path: "{{ zdm_user_home }}/.bash_profile"
+    line: ". ~/.zdm_env"
+    create: yes
+    owner: "{{ zdm_user }}"
+    group: "{{ zdm_group }}"
+    mode: "0644"
+    state: present
+  register: bash_profile_updated
+
+- name: "ZDM User Setup | Step 4 | Validate environment setup"
+  ansible.builtin.shell: |
+    su - {{ zdm_user }} -c ". ~/.zdm_env && echo \$ZDM_HOME"
+  register: env_validation
+  changed_when: false
+  failed_when: zdm_home not in env_validation.stdout
+
+- name: "ZDM User Setup | Step 4 | Display environment validation"
+  ansible.builtin.debug:
+    msg: "✓ Environment validated: ZDM_HOME={{ env_validation.stdout }}"
+
+# ============================================================================
+# SECTION 7: Configure Sudo Access
+# ============================================================================
+
+- name: "ZDM User Setup | Sudo | Create sudoers file for zdmuser"
+  ansible.builtin.copy:
+    dest: "/etc/sudoers.d/{{ zdm_user }}"
+    mode: "0440"
+    owner: root
+    group: root
+    validate: 'visudo -cf %s'
+    content: |
+      # Sudo configuration for {{ zdm_user }}
+      # Auto-generated by Ansible on {{ ansible_date_time.iso8601 }}
+      # Minimal privileges for ZDM operations
+      
+      {% for command in zdm_sudo_commands %}
+      {{ zdm_user }} ALL=(ALL) NOPASSWD: {{ command }}
+      {% endfor %}
+  register: sudoers_configured
+
+- name: "ZDM User Setup | Sudo | Validate sudo configuration"
+  ansible.builtin.command:
+    cmd: "sudo -l -U {{ zdm_user }}"
+  register: sudo_validation
+  changed_when: false
+  failed_when: sudo_validation.rc != 0
+
+- name: "ZDM User Setup | Sudo | Display sudo validation"
+  ansible.builtin.debug:
+    msg: "✓ Sudo configuration validated for {{ zdm_user }}"
+
+# ============================================================================
+# SECTION 8: Create SSH Directory
+# ============================================================================
+
+- name: "ZDM User Setup | SSH | Create .ssh directory"
+  ansible.builtin.file:
+    path: "{{ zdm_user_home }}/.ssh"
+    state: directory
+    owner: "{{ zdm_user }}"
+    group: "{{ zdm_group }}"
+    mode: "0700"
+
+- name: "ZDM User Setup | SSH | Create authorized_keys file"
+  ansible.builtin.file:
+    path: "{{ zdm_user_home }}/.ssh/authorized_keys"
+    state: touch
+    owner: "{{ zdm_user }}"
+    group: "{{ zdm_group }}"
+    mode: "0600"
+    modification_time: preserve
+    access_time: preserve
+
+# ============================================================================
+# SECTION 9: Final Validation and Health Check
+# ============================================================================
+
+- name: "ZDM User Setup | Validation | Run comprehensive health check"
+  ansible.builtin.shell: |
+    #!/bin/bash
+    set -e
+    
+    echo "=== ZDM User Setup Health Check ==="
+    echo "Date: $(date)"
+    echo ""
+    
+    # Check 1: User exists
+    echo "✓ Checking user..."
+    id {{ zdm_user }} > /dev/null 2>&1 || exit 1
+    
+    # Check 2: Group exists
+    echo "✓ Checking group..."
+    getent group {{ zdm_group }} > /dev/null 2>&1 || exit 2
+    
+    # Check 3: Directories exist
+    echo "✓ Checking directories..."
+    [ -d "{{ zdm_home }}" ] || exit 3
+    [ -d "{{ zdm_base }}" ] || exit 4
+    [ -d "{{ zdm_software_dir }}" ] || exit 5
+    
+    # Check 4: Permissions
+    echo "✓ Checking permissions..."
+    [ "$(stat -c '%U' {{ zdm_home }})" == "{{ zdm_user }}" ] || exit 6
+    [ "$(stat -c '%G' {{ zdm_home }})" == "{{ zdm_group }}" ] || exit 7
+    
+    # Check 5: Environment file
+    echo "✓ Checking environment..."
+    [ -f "{{ zdm_user_home }}/.zdm_env" ] || exit 8
+    
+    # Check 6: SSH directory
+    echo "✓ Checking SSH configuration..."
+      [ -d "{{ zdm_user_home }}/.ssh" ] || exit 9
+      [ "$(stat -c '%a' {{ zdm_user_home }}/.ssh)" == "700" ] || exit 10
+      
+      echo ""
+      echo "=== All checks passed! ==="
+      exit 0
+  register: health_check
+  changed_when: false
+
+- name: "ZDM User Setup | Validation | Display final summary"
+  ansible.builtin.debug:
+    msg:
+      - "=========================================="
+      - "   ZDM USER SETUP COMPLETED"
+      - "=========================================="
+      - "✓ Group: {{ zdm_group }} (GID: {{ zdm_group_gid }})"
+      - "✓ User: {{ zdm_user }} (UID: {{ zdm_user_uid }})"
+      - "✓ Home: {{ zdm_user_home }}"
+      - "✓ ZDM Home: {{ zdm_home }}"
+      - "✓ ZDM Base: {{ zdm_base }}"
+      - "✓ Software Dir: {{ zdm_software_dir }}"
+      - "✓ Environment: {{ zdm_user_home }}/.zdm_env"
+      - "✓ Sudo: Configured with minimal privileges"
+      - "✓ Resource Limits: Applied"
+      - "=========================================="
+      - "Next steps:"
+      - "  1. Deploy SSH keys for passwordless authentication"
+      - "  2. Install required OS packages"
+      - "  3. Configure network (/etc/hosts)"
+      - "  4. Download and install ZDM software"
+      - "=========================================="

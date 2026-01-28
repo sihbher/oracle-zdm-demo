@@ -1,0 +1,16 @@
+# =============================================================================
+# Python Dependencies for ZDM Deployment Automation
+# =============================================================================
+# Exact versions from OnPremSetup project for consistency
+# ansible-core 2.15.x is the last version supporting Python 3.6 on managed nodes
+# =============================================================================
+
+ansible-core==2.15.13
+cffi==2.0.0
+cryptography==46.0.3
+Jinja2==3.1.6
+MarkupSafe==3.0.3
+packaging==26.0
+pycparser==3.0
+PyYAML==6.0.3
+resolvelib==1.0.1

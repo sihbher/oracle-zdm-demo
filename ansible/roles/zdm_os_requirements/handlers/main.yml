@@ -1,0 +1,21 @@
+---
+# Handlers for zdm_os_requirements role
+
+- name: restart chronyd
+  ansible.builtin.systemd:
+    name: chronyd
+    state: restarted
+  listen: restart chronyd
+
+- name: reload firewalld
+  ansible.builtin.systemd:
+    name: firewalld
+    state: reloaded
+  listen: reload firewalld
+  when: ansible_facts.services['firewalld.service'] is defined
+
+- name: reload sysctl
+  ansible.builtin.command:
+    cmd: sysctl --system
+  listen: reload sysctl
+  changed_when: true

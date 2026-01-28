@@ -1,0 +1,16 @@
+---
+# Variables for ZDM installation role
+
+# ZDM directories structure
+zdm_install_dirs:
+  - "{{ zdm_install_dir }}"
+  - "{{ zdm_base_dir }}"
+  - "{{ zdm_base_dir }}/crsdata"
+  - "{{ zdm_base_dir }}/chkbase"
+  - "/u01/app/oracle"
+  - "/u01/app/oracle/zdm"
+
+# TODO: Add ZDM-specific variables
+# - Response file templates
+# - Installation options
+# - Configuration parameters

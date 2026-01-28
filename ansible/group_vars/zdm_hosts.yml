@@ -1,0 +1,175 @@
+---
+# ZDM Global Variables
+# Based on ZDM_Runbook_Comments.md best practices
+
+# ZDM User Configuration (Section 3.1 - Step 1)
+zdm_group: "zdm"
+zdm_group_gid: 54322  # Consistent GID across environments
+zdm_user: "zdmuser"
+zdm_user_uid: 54321  # Consistent UID across environments
+zdm_user_home: "/home/zdmuser"
+zdm_user_shell: "/bin/bash"
+zdm_user_comment: "Oracle ZDM Service Account"
+
+# Password policy
+zdm_user_password_max_days: 90
+zdm_user_password_min_days: 1
+zdm_user_password_warn_age: 7
+
+# ZDM Directory Structure (Section 3.1 - Step 3)
+zdm_base_dir: "/u01/app"
+zdm_home: "{{ zdm_base_dir }}/zdmhome"
+zdm_base: "{{ zdm_base_dir }}/zdmbase"
+zdm_software_dir: "{{ zdm_base_dir }}/software"
+zdm_inventory_dir: "/u01/app/oraInventory"
+
+# Storage Requirements (Section 3.2)
+zdm_min_storage_gb: 100
+zdm_base_storage_gb: 150  # Recommended with buffer
+
+# Directory ownership and permissions
+zdm_dir_mode: "0755"
+zdm_file_mode: "0644"
+
+# Required Packages (Section 3.2 - Package Requirements)
+zdm_required_packages_ol7:
+  - glibc-devel
+  - expect
+  - unzip
+  - libaio
+  - libaio-devel
+  - ksh
+  - make
+  - sysstat
+  - bc
+  - libnsl
+  - oraclelinux-developer-release-el7
+
+zdm_required_packages_ol8:
+  - glibc-devel
+  - expect
+  - unzip
+  - libaio
+  - libaio-devel
+  - ksh
+  - make
+  - sysstat
+  - bc
+  - binutils
+  - libcap  # Replaced compat-libcap1 (not available in OL8)
+  - libgcc
+  - libstdc++
+  - libstdc++-devel
+  - elfutils-libelf-devel
+  - gcc
+  - gcc-c++
+  - fontconfig-devel
+  - unixODBC
+  - unixODBC-devel
+  - perl
+  - perl-Data-Dumper
+  - libnsl  # Required by ZDM installer
+
+# Monitoring and troubleshooting tools (optional but recommended)
+zdm_optional_packages:
+  - iotop
+  - htop
+  - iftop
+  - ncdu
+  - tmux
+  - lsof
+  - strace
+  - tcpdump
+  - net-tools
+  - bind-utils
+  - iperf3
+
+# Kernel Parameters (Network tuning for large migrations)
+zdm_sysctl_config:
+  net.core.rmem_max: 134217728
+  net.core.wmem_max: 134217728
+  net.ipv4.tcp_rmem: "4096 87380 134217728"
+  net.ipv4.tcp_wmem: "4096 65536 134217728"
+  net.ipv4.tcp_congestion_control: "cubic"
+
+# User Resource Limits
+zdm_user_limits:
+  - { domain: "{{ zdm_user }}", type: "soft", item: "nofile", value: "65536" }
+  - { domain: "{{ zdm_user }}", type: "hard", item: "nofile", value: "65536" }
+  - { domain: "{{ zdm_user }}", type: "soft", item: "nproc", value: "16384" }
+  - { domain: "{{ zdm_user }}", type: "hard", item: "nproc", value: "16384" }
+  - { domain: "{{ zdm_user }}", type: "soft", item: "stack", value: "10240" }
+  - { domain: "{{ zdm_user }}", type: "hard", item: "stack", value: "32768" }
+
+# Sudo Configuration (minimal privileges)
+zdm_sudo_commands:
+  - /bin/systemctl status zdmservice
+  - /bin/systemctl start zdmservice
+  - /bin/systemctl stop zdmservice
+  - /bin/date
+  - /usr/bin/rpm -qa
+  - /usr/bin/ls
+
+# SELinux Configuration
+zdm_selinux_state: permissive  # ZDM requirement
+
+# Firewall Ports
+zdm_firewall_ports:
+  - 8897/tcp  # ZDM RMI port
+  - 8898/tcp  # ZDM HTTP port
+  - 8899/tcp  # ZDM database port
+  - 5000-7000/tcp  # Transfer ports
+
+# Network Configuration - /etc/hosts entries
+zdm_hosts_entries:
+  # ZDM Service Host
+  - { ip: "10.0.1.10", hostname: "zdmhost", aliases: ["zdmhost.example.com"] }
+  # Source Database Hosts
+  - { ip: "10.0.2.10", hostname: "onphost", aliases: ["onphost.example.com", "source"] }
+  # Target Database Hosts (Azure)
+  - { ip: "10.1.2.10", hostname: "exadbazure1", aliases: ["exadbazure1.oraclevcn.com", "target"] }
+  - { ip: "10.1.2.11", hostname: "exadbazure2", aliases: ["exadbazure2.oraclevcn.com"] }
+  - { ip: "10.1.2.20", hostname: "target-scan", aliases: ["target-scan.oraclevcn.com", "demo-scan"] }
+
+# Time synchronization
+zdm_ntp_servers:
+  - 0.pool.ntp.org
+  - 1.pool.ntp.org
+
+# Validation settings
+zdm_validation_timeout: 300  # seconds
+zdm_max_retries: 3
+zdm_retry_delay: 10  # seconds
+
+# =============================================================================
+# ZDM Installation Configuration (Section 4.1)
+# =============================================================================
+
+# ZDM Version
+zdm_version: "21.4"
+zdm_filename: "{{ lookup('env', 'ZDM_FILENAME') | default('zdm-21.4.zip', true) }}"
+
+# ZDM Download Configuration (multiple fallback strategies)
+
+# Option 1: Download from Azure Storage Account (RECOMMENDED - uses Managed Identity)
+# This is the preferred method for automated deployments in Azure
+zdm_software_rg: "{{ lookup('env', 'SOFTWARE_RG') | default('', true) }}"
+zdm_user_assigned_identity: "{{ lookup('env', 'USER_ASSIGNED_IDENTITY') | default('', true) }}"
+zdm_storage_account: "{{ lookup('env', 'ZDM_STORAGE_ACCOUNT') | default('', true) }}"
+zdm_storage_container: "{{ lookup('env', 'ZDM_STORAGE_CONTAINER') | default('software', true) }}"
+
+# Option 2: Direct download from Oracle (requires authentication)
+# Note: Oracle requires login, so direct download will likely fail
+zdm_download_url: "https://download.oracle.com/otn/linux/zdm/{{ zdm_filename }}"
+oracle_download_cookie: "oraclelicense=accept-securebackup-cookie"
+
+# Option 3: Upload from local Ansible controller
+# Set this to the path of ZDM zip file on your local machine:
+zdm_local_file_path: "{{ lookup('env', 'ZDM_LOCAL_FILE_PATH') | default('', true) }}"
+
+# Option 4: Manual upload to VM (detected automatically)
+# Upload ZDM zip to {{ zdm_software_dir }}/ and playbook will detect it
+
+# Installation settings
+zdm_cleanup_temp: true  # Clean up temporary extraction directory after install
+

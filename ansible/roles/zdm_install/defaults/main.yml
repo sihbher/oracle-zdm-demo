@@ -1,0 +1,40 @@
+---
+# =============================================================================
+# ZDM Installation Role - Default Variables
+# =============================================================================
+
+# ZDM Version Configuration
+zdm_version: "21.4"
+zdm_filename: "zdm-21.4.zip"
+
+# Installation timeout
+zdm_install_timeout: 600
+
+# Cleanup after installation
+zdm_cleanup_temp: true
+
+# =============================================================================
+# Download Configuration - Azure Storage Account ONLY
+# =============================================================================
+
+# ZDM software must be downloaded from Azure Storage Account (uses Managed Identity)
+# Configure the following variables in .env file or ansible/group_vars/zdm_hosts.yml:
+#
+# Required variables:
+#   SOFTWARE_RG=your-binary-resource-group
+#   USER_ASSIGNED_IDENTITY=your-managed-identity-name
+#   ZDM_STORAGE_ACCOUNT=yourstorageaccount
+#   ZDM_STORAGE_CONTAINER=software (default)
+#   ZDM_FILENAME=zdm-21.4.zip
+#
+# The ZDM zip file must be uploaded to the Azure Storage Account container
+# before running this playbook.
+#
+# No other download methods are supported.
+
+# =============================================================================
+# Path Configuration (uses zdm_base_dir from group_vars)
+# =============================================================================
+zdm_software_dir: "{{ zdm_base_dir | default('/u01/app') }}/software"
+zdm_install_dir: "{{ zdm_base_dir | default('/u01/app') }}/zdmhome"
+zdm_base_dir_default: "{{ zdm_base_dir | default('/u01/app') }}/zdmbase"

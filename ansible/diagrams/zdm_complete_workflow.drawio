@@ -1,0 +1,486 @@
+<mxfile host="65bd71144e">
+    <diagram name="ZDM Complete Workflow" id="zdm-workflow">
+        <mxGraphModel dx="1382" dy="891" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="12000" pageHeight="3500" math="0" shadow="0">
+            <root>
+                <mxCell id="0"/>
+                <mxCell id="1" parent="0"/>
+                <mxCell id="phase1" value="PHASE 1: INFRASTRUCTURE PROVISIONING" style="swimlane;fillColor=#E1F5FF;strokeColor=#0277BD;fontStyle=1;fontSize=14;" parent="1" vertex="1">
+                    <mxGeometry x="40" y="40" width="1400" height="400" as="geometry"/>
+                </mxCell>
+                <mxCell id="p1s1" value="Terraform Init&amp;#xa;terraform init" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#BBDEFB;strokeColor=#1976D2;fontStyle=1;" parent="phase1" vertex="1">
+                    <mxGeometry x="40" y="60" width="180" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="p1s2" value="Create Resource Group&amp;#xa;azurerm_resource_group" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#BBDEFB;strokeColor=#1976D2;" parent="phase1" vertex="1">
+                    <mxGeometry x="260" y="60" width="180" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="p1s3" value="Create Virtual Network&amp;#xa;azurerm_virtual_network" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#BBDEFB;strokeColor=#1976D2;" parent="phase1" vertex="1">
+                    <mxGeometry x="480" y="60" width="180" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="p1s4" value="Create Subnet&amp;#xa;azurerm_subnet" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#BBDEFB;strokeColor=#1976D2;" parent="phase1" vertex="1">
+                    <mxGeometry x="700" y="60" width="180" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="p1s5" value="Create NSG&amp;#xa;azurerm_network_security_group" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#BBDEFB;strokeColor=#1976D2;" parent="phase1" vertex="1">
+                    <mxGeometry x="920" y="60" width="180" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="p1s6" value="Create Public IP&amp;#xa;azurerm_public_ip" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#BBDEFB;strokeColor=#1976D2;" parent="phase1" vertex="1">
+                    <mxGeometry x="40" y="160" width="180" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="p1s7" value="Create NIC&amp;#xa;azurerm_network_interface" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#BBDEFB;strokeColor=#1976D2;" parent="phase1" vertex="1">
+                    <mxGeometry x="260" y="160" width="180" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="p1s8" value="Create Data Disk&amp;#xa;azurerm_managed_disk" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#BBDEFB;strokeColor=#1976D2;" parent="phase1" vertex="1">
+                    <mxGeometry x="480" y="160" width="180" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="p1s9" value="Create VM&amp;#xa;azurerm_linux_virtual_machine" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#90CAF9;strokeColor=#1565C0;fontStyle=1;" parent="phase1" vertex="1">
+                    <mxGeometry x="700" y="160" width="180" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="p1s10" value="Attach Data Disk" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#BBDEFB;strokeColor=#1976D2;" parent="phase1" vertex="1">
+                    <mxGeometry x="920" y="160" width="180" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="p1s11" value="JIT SSH Access Policy" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#BBDEFB;strokeColor=#1976D2;" parent="phase1" vertex="1">
+                    <mxGeometry x="40" y="260" width="200" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="p1s12" value="Output: VM IP Address&amp;#xa;Public and Private IPs" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#C8E6C9;strokeColor=#388E3C;" parent="phase1" vertex="1">
+                    <mxGeometry x="280" y="260" width="180" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="a1-1" parent="phase1" source="p1s1" target="p1s2" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="a1-2" parent="phase1" source="p1s2" target="p1s3" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="a1-3" parent="phase1" source="p1s3" target="p1s4" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="a1-4" parent="phase1" source="p1s4" target="p1s5" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="a1-5" parent="phase1" source="p1s5" target="p1s6" edge="1">
+                    <mxGeometry relative="1" as="geometry">
+                        <Array as="points">
+                            <mxPoint x="1010" y="140"/>
+                            <mxPoint x="130" y="140"/>
+                        </Array>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="a1-6" parent="phase1" source="p1s6" target="p1s7" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="a1-7" parent="phase1" source="p1s7" target="p1s8" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="a1-8" parent="phase1" source="p1s8" target="p1s9" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="a1-9" parent="phase1" source="p1s9" target="p1s10" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="a1-10" parent="phase1" source="p1s10" target="p1s11" edge="1">
+                    <mxGeometry relative="1" as="geometry">
+                        <Array as="points">
+                            <mxPoint x="1010" y="240"/>
+                            <mxPoint x="140" y="240"/>
+                        </Array>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="a1-11" parent="phase1" source="p1s11" target="p1s12" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="phase2" value="PHASE 2: USER AND GROUP SETUP" style="swimlane;fillColor=#F3E5F5;strokeColor=#7B1FA2;fontStyle=1;fontSize=14;" parent="1" vertex="1">
+                    <mxGeometry x="40" y="480" width="1400" height="300" as="geometry"/>
+                </mxCell>
+                <mxCell id="p2s1" value="Create zdm Group&amp;#xa;groupadd zdm" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#E1BEE7;strokeColor=#6A1B9A;" parent="phase2" vertex="1">
+                    <mxGeometry x="40" y="60" width="180" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="p2s2" value="Create zdmuser&amp;#xa;useradd -g zdm zdmuser" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#E1BEE7;strokeColor=#6A1B9A;" parent="phase2" vertex="1">
+                    <mxGeometry x="260" y="60" width="200" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="p2s3" value="Configure Sudo Access&amp;#xa;/etc/sudoers.d/zdmuser" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#E1BEE7;strokeColor=#6A1B9A;" parent="phase2" vertex="1">
+                    <mxGeometry x="500" y="60" width="180" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="p2s4" value="Set Resource Limits&amp;#xa;/etc/security/limits.d/zdm.conf" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#E1BEE7;strokeColor=#6A1B9A;" parent="phase2" vertex="1">
+                    <mxGeometry x="720" y="60" width="220" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="p2s5" value="Add zdmadmin to Group&amp;#xa;usermod -aG zdm zdmadmin" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#E1BEE7;strokeColor=#6A1B9A;" parent="phase2" vertex="1">
+                    <mxGeometry x="980" y="60" width="200" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="p2s6" value="Verify User Setup&amp;#xa;id zdmuser" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#C8E6C9;strokeColor=#388E3C;" parent="phase2" vertex="1">
+                    <mxGeometry x="40" y="160" width="180" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="a2-1" parent="phase2" source="p2s1" target="p2s2" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="a2-2" parent="phase2" source="p2s2" target="p2s3" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="a2-3" parent="phase2" source="p2s3" target="p2s4" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="a2-4" parent="phase2" source="p2s4" target="p2s5" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="a2-5" parent="phase2" source="p2s5" target="p2s6" edge="1">
+                    <mxGeometry relative="1" as="geometry">
+                        <Array as="points">
+                            <mxPoint x="1080" y="140"/>
+                            <mxPoint x="130" y="140"/>
+                        </Array>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="phase3" value="PHASE 3: OS REQUIREMENTS" style="swimlane;fillColor=#FFF3E0;strokeColor=#E65100;fontStyle=1;fontSize=14;" parent="1" vertex="1">
+                    <mxGeometry x="40" y="820" width="1400" height="300" as="geometry"/>
+                </mxCell>
+                <mxCell id="p3s1" value="Install Required Packages&amp;#xa;unzip, wget, curl, libnsl" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFE0B2;strokeColor=#EF6C00;" parent="phase3" vertex="1">
+                    <mxGeometry x="40" y="60" width="200" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="p3s2" value="Configure SELinux&amp;#xa;setenforce permissive" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFE0B2;strokeColor=#EF6C00;" parent="phase3" vertex="1">
+                    <mxGeometry x="280" y="60" width="180" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="p3s3" value="Configure Firewall&amp;#xa;firewall-cmd zones" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFE0B2;strokeColor=#EF6C00;" parent="phase3" vertex="1">
+                    <mxGeometry x="500" y="60" width="180" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="p3s4" value="Set Kernel Parameters&amp;#xa;sysctl vm.swappiness" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFE0B2;strokeColor=#EF6C00;" parent="phase3" vertex="1">
+                    <mxGeometry x="720" y="60" width="180" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="p3s5" value="Configure Chrony/NTP&amp;#xa;/etc/chrony.conf" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFE0B2;strokeColor=#EF6C00;" parent="phase3" vertex="1">
+                    <mxGeometry x="940" y="60" width="180" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="p3s6" value="Verify Package Installation&amp;#xa;rpm -qa" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#C8E6C9;strokeColor=#388E3C;" parent="phase3" vertex="1">
+                    <mxGeometry x="40" y="160" width="200" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="a3-1" parent="phase3" source="p3s1" target="p3s2" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="a3-2" parent="phase3" source="p3s2" target="p3s3" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="a3-3" parent="phase3" source="p3s3" target="p3s4" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="a3-4" parent="phase3" source="p3s4" target="p3s5" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="a3-5" parent="phase3" source="p3s5" target="p3s6" edge="1">
+                    <mxGeometry relative="1" as="geometry">
+                        <Array as="points">
+                            <mxPoint x="1030" y="140"/>
+                            <mxPoint x="140" y="140"/>
+                        </Array>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="phase4" value="PHASE 4: NETWORK CONFIGURATION" style="swimlane;fillColor=#E8F5E9;strokeColor=#2E7D32;fontStyle=1;fontSize=14;" parent="1" vertex="1">
+                    <mxGeometry x="40" y="1160" width="1400" height="300" as="geometry"/>
+                </mxCell>
+                <mxCell id="p4s1" value="Configure /etc/hosts&amp;#xa;Add target DB hosts" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#C8E6C9;strokeColor=#388E3C;" parent="phase4" vertex="1">
+                    <mxGeometry x="40" y="60" width="180" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="p4s2" value="Configure DNS&amp;#xa;/etc/resolv.conf" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#C8E6C9;strokeColor=#388E3C;" parent="phase4" vertex="1">
+                    <mxGeometry x="260" y="60" width="180" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="p4s3" value="Test Name Resolution&amp;#xa;nslookup, dig" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#C8E6C9;strokeColor=#388E3C;" parent="phase4" vertex="1">
+                    <mxGeometry x="480" y="60" width="180" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="p4s4" value="Test Connectivity&amp;#xa;ping, telnet to DB hosts" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#C8E6C9;strokeColor=#388E3C;" parent="phase4" vertex="1">
+                    <mxGeometry x="700" y="60" width="200" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="p4s5" value="Verify Network Ports&amp;#xa;nc -zv host port" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#A5D6A7;strokeColor=#2E7D32;fontStyle=1;" parent="phase4" vertex="1">
+                    <mxGeometry x="940" y="60" width="180" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="a4-1" parent="phase4" source="p4s1" target="p4s2" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="a4-2" parent="phase4" source="p4s2" target="p4s3" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="a4-3" parent="phase4" source="p4s3" target="p4s4" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="a4-4" parent="phase4" source="p4s4" target="p4s5" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="phase5" value="PHASE 5: SYSTEM SETUP" style="swimlane;fillColor=#FCE4EC;strokeColor=#C2185B;fontStyle=1;fontSize=14;" parent="1" vertex="1">
+                    <mxGeometry x="40" y="1500" width="1400" height="400" as="geometry"/>
+                </mxCell>
+                <mxCell id="p5s1" value="Create Swap File&amp;#xa;dd if=/dev/zero bs=1M count=2048" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#F8BBD0;strokeColor=#AD1457;" parent="phase5" vertex="1">
+                    <mxGeometry x="40" y="60" width="220" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="p5s2" value="Activate Swap&amp;#xa;mkswap, swapon" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#F8BBD0;strokeColor=#AD1457;" parent="phase5" vertex="1">
+                    <mxGeometry x="300" y="60" width="160" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="p5s3" value="Make Swap Permanent&amp;#xa;/etc/fstab entry" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#F8BBD0;strokeColor=#AD1457;" parent="phase5" vertex="1">
+                    <mxGeometry x="500" y="60" width="180" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="p5s4" value="Partition Data Disk&amp;#xa;parted /dev/sdc" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#F8BBD0;strokeColor=#AD1457;" parent="phase5" vertex="1">
+                    <mxGeometry x="720" y="60" width="160" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="p5s5" value="Create Filesystem&amp;#xa;mkfs.xfs /dev/sdc1" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#F8BBD0;strokeColor=#AD1457;" parent="phase5" vertex="1">
+                    <mxGeometry x="920" y="60" width="180" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="p5s6" value="Mount /u01&amp;#xa;mount /dev/sdc1 /u01" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#F8BBD0;strokeColor=#AD1457;" parent="phase5" vertex="1">
+                    <mxGeometry x="40" y="160" width="180" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="p5s7" value="Create Directory Structure&amp;#xa;zdmhome, zdmbase, logs" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#F8BBD0;strokeColor=#AD1457;" parent="phase5" vertex="1">
+                    <mxGeometry x="260" y="160" width="220" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="p5s8" value="Set Ownership&amp;#xa;chown -R zdmuser:zdm /u01" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#F8BBD0;strokeColor=#AD1457;" parent="phase5" vertex="1">
+                    <mxGeometry x="520" y="160" width="220" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="p5s9" value="Verify Disk Space&amp;#xa;df -h /u01" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#C8E6C9;strokeColor=#388E3C;" parent="phase5" vertex="1">
+                    <mxGeometry x="780" y="160" width="160" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="a5-1" parent="phase5" source="p5s1" target="p5s2" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="a5-2" parent="phase5" source="p5s2" target="p5s3" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="a5-3" parent="phase5" source="p5s3" target="p5s4" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="a5-4" parent="phase5" source="p5s4" target="p5s5" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="a5-5" parent="phase5" source="p5s5" target="p5s6" edge="1">
+                    <mxGeometry relative="1" as="geometry">
+                        <Array as="points">
+                            <mxPoint x="1010" y="140"/>
+                            <mxPoint x="130" y="140"/>
+                        </Array>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="a5-6" parent="phase5" source="p5s6" target="p5s7" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="a5-7" parent="phase5" source="p5s7" target="p5s8" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="a5-8" parent="phase5" source="p5s8" target="p5s9" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="phase6" value="PHASE 6: ZDM INSTALLATION" style="swimlane;fillColor=#FFF9C4;strokeColor=#F57F17;fontStyle=1;fontSize=14;" parent="1" vertex="1">
+                    <mxGeometry x="40" y="1940" width="1400" height="450" as="geometry"/>
+                </mxCell>
+                <mxCell id="p6s1" value="Download ZDM from Azure&amp;#xa;Using Managed Identity" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFF59D;strokeColor=#F9A825;" parent="phase6" vertex="1">
+                    <mxGeometry x="40" y="60" width="200" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="p6s2" value="Extract ZIP Files&amp;#xa;V1051437-01.zip" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFF59D;strokeColor=#F9A825;" parent="phase6" vertex="1">
+                    <mxGeometry x="280" y="60" width="160" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="p6s3" value="Extract zdm_home.zip&amp;#xa;Second layer" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFF59D;strokeColor=#F9A825;" parent="phase6" vertex="1">
+                    <mxGeometry x="480" y="60" width="160" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="p6s4" value="Set ORACLE_HOME&amp;#xa;export ORACLE_HOME" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFF59D;strokeColor=#F9A825;" parent="phase6" vertex="1">
+                    <mxGeometry x="680" y="60" width="180" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="p6s5" value="Run ZDM Installer&amp;#xa;./zdminstall.sh" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFF59D;strokeColor=#F9A825;" parent="phase6" vertex="1">
+                    <mxGeometry x="900" y="60" width="160" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="p6s6" value="Configure MySQL Port&amp;#xa;Port 8899" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFF59D;strokeColor=#F9A825;" parent="phase6" vertex="1">
+                    <mxGeometry x="40" y="160" width="160" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="p6s7" value="Generate Certificates&amp;#xa;SSL/TLS setup" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFF59D;strokeColor=#F9A825;" parent="phase6" vertex="1">
+                    <mxGeometry x="240" y="160" width="160" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="p6s8" value="Start ZDM Service&amp;#xa;zdmservice start" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFE082;strokeColor=#F57F17;fontStyle=1;" parent="phase6" vertex="1">
+                    <mxGeometry x="440" y="160" width="160" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="p6s9" value="Verify ZDM Service&amp;#xa;zdmservice status" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#C8E6C9;strokeColor=#388E3C;" parent="phase6" vertex="1">
+                    <mxGeometry x="640" y="160" width="160" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="p6s10" value="Verify Ports&amp;#xa;8897, 8898, 8899" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#C8E6C9;strokeColor=#388E3C;" parent="phase6" vertex="1">
+                    <mxGeometry x="840" y="160" width="160" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="p6s11" value="Test ZDM CLI&amp;#xa;zdmcli query image" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#C8E6C9;strokeColor=#388E3C;" parent="phase6" vertex="1">
+                    <mxGeometry x="40" y="260" width="180" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="p6s12" value="Installation Summary&amp;#xa;Create summary file" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#C8E6C9;strokeColor=#388E3C;" parent="phase6" vertex="1">
+                    <mxGeometry x="260" y="260" width="180" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="a6-1" parent="phase6" source="p6s1" target="p6s2" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="a6-2" parent="phase6" source="p6s2" target="p6s3" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="a6-3" parent="phase6" source="p6s3" target="p6s4" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="a6-4" parent="phase6" source="p6s4" target="p6s5" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="a6-5" parent="phase6" source="p6s5" target="p6s6" edge="1">
+                    <mxGeometry relative="1" as="geometry">
+                        <Array as="points">
+                            <mxPoint x="980" y="140"/>
+                            <mxPoint x="120" y="140"/>
+                        </Array>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="a6-6" parent="phase6" source="p6s6" target="p6s7" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="a6-7" parent="phase6" source="p6s7" target="p6s8" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="a6-8" parent="phase6" source="p6s8" target="p6s9" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="a6-9" parent="phase6" source="p6s9" target="p6s10" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="a6-10" parent="phase6" source="p6s10" target="p6s11" edge="1">
+                    <mxGeometry relative="1" as="geometry">
+                        <Array as="points">
+                            <mxPoint x="900" y="240"/>
+                            <mxPoint x="130" y="240"/>
+                        </Array>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="a6-11" parent="phase6" source="p6s11" target="p6s12" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="phase7" value="PHASE 7: SSH KEY CONFIGURATION" style="swimlane;fillColor=#E0F2F1;strokeColor=#00695C;fontStyle=1;fontSize=14;" parent="1" vertex="1">
+                    <mxGeometry x="40" y="2430" width="1400" height="350" as="geometry"/>
+                </mxCell>
+                <mxCell id="p7s1" value="Backup Existing Keys&amp;#xa;mv ~/.ssh/id_rsa*" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#B2DFDB;strokeColor=#00796B;" parent="phase7" vertex="1">
+                    <mxGeometry x="40" y="60" width="180" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="p7s2" value="Validate Key Format&amp;#xa;Check RSA PEM" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#B2DFDB;strokeColor=#00796B;" parent="phase7" vertex="1">
+                    <mxGeometry x="260" y="60" width="180" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="p7s3" value="Generate RSA Key Pair&amp;#xa;ssh-keygen -t rsa -b 4096" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#B2DFDB;strokeColor=#00796B;fontStyle=1;" parent="phase7" vertex="1">
+                    <mxGeometry x="480" y="60" width="200" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="p7s4" value="Set Correct Permissions&amp;#xa;chmod 600/644" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#B2DFDB;strokeColor=#00796B;" parent="phase7" vertex="1">
+                    <mxGeometry x="720" y="60" width="180" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="p7s5" value="Distribute Public Key&amp;#xa;Copy to target hosts" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#B2DFDB;strokeColor=#00796B;" parent="phase7" vertex="1">
+                    <mxGeometry x="940" y="60" width="180" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="p7s6" value="Test SSH Connectivity&amp;#xa;ssh oracle@target" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#C8E6C9;strokeColor=#388E3C;" parent="phase7" vertex="1">
+                    <mxGeometry x="40" y="160" width="200" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="p7s7" value="Create Deployment Docs&amp;#xa;Document public key" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#C8E6C9;strokeColor=#388E3C;" parent="phase7" vertex="1">
+                    <mxGeometry x="280" y="160" width="200" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="p7s8" value="Verify Key Format&amp;#xa;openssl rsa -check" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#C8E6C9;strokeColor=#388E3C;" parent="phase7" vertex="1">
+                    <mxGeometry x="520" y="160" width="180" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="a7-1" parent="phase7" source="p7s1" target="p7s2" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="a7-2" parent="phase7" source="p7s2" target="p7s3" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="a7-3" parent="phase7" source="p7s3" target="p7s4" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="a7-4" parent="phase7" source="p7s4" target="p7s5" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="a7-5" parent="phase7" source="p7s5" target="p7s6" edge="1">
+                    <mxGeometry relative="1" as="geometry">
+                        <Array as="points">
+                            <mxPoint x="1020" y="140"/>
+                            <mxPoint x="140" y="140"/>
+                        </Array>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="a7-6" parent="phase7" source="p7s6" target="p7s7" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="a7-7" parent="phase7" source="p7s7" target="p7s8" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="phase8" value="PHASE 8: VALIDATION AND VERIFICATION" style="swimlane;fillColor=#E8EAF6;strokeColor=#3F51B5;fontStyle=1;fontSize=14;" parent="1" vertex="1">
+                    <mxGeometry x="40" y="2820" width="1400" height="350" as="geometry">
+                        <mxRectangle x="40" y="2820" width="320" height="30" as="alternateBounds"/>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="p8s1" value="Check ZDM Service&amp;#xa;zdmservice status" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#C5CAE9;strokeColor=#303F9F;" parent="phase8" vertex="1">
+                    <mxGeometry x="40" y="60" width="180" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="p8s2" value="Verify Port Connectivity&amp;#xa;netstat -tlnp" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#C5CAE9;strokeColor=#303F9F;" parent="phase8" vertex="1">
+                    <mxGeometry x="260" y="60" width="200" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="p8s3" value="Test ZDM CLI&amp;#xa;zdmcli query image" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#C5CAE9;strokeColor=#303F9F;" parent="phase8" vertex="1">
+                    <mxGeometry x="500" y="60" width="180" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="p8s4" value="Verify Directory Structure&amp;#xa;ls -la /u01/app" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#C5CAE9;strokeColor=#303F9F;" parent="phase8" vertex="1">
+                    <mxGeometry x="720" y="60" width="200" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="p8s5" value="Check ZDM Logs&amp;#xa;tail -f rhp logs" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#C5CAE9;strokeColor=#303F9F;" parent="phase8" vertex="1">
+                    <mxGeometry x="960" y="60" width="180" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="p8s6" value="Verify User Permissions&amp;#xa;id zdmuser" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#C5CAE9;strokeColor=#303F9F;" parent="phase8" vertex="1">
+                    <mxGeometry x="40" y="160" width="180" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="p8s7" value="Check System Resources&amp;#xa;df -h; free -h" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#C5CAE9;strokeColor=#303F9F;" parent="phase8" vertex="1">
+                    <mxGeometry x="260" y="160" width="180" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="p8s8" value="Review Summary&amp;#xa;Installation summary" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#9FA8DA;strokeColor=#1A237E;fontStyle=1;" parent="phase8" vertex="1">
+                    <mxGeometry x="480" y="160" width="200" height="60" as="geometry"/>
+                </mxCell>
+                <mxCell id="p8s9" value="DEPLOYMENT COMPLETE&amp;#xa;Ready for Migration" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#A5D6A7;strokeColor=#2E7D32;fontStyle=1;fontSize=14;" parent="phase8" vertex="1">
+                    <mxGeometry x="540" y="250" width="240" height="70" as="geometry"/>
+                </mxCell>
+                <mxCell id="a8-1" parent="phase8" source="p8s1" target="p8s2" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="a8-2" parent="phase8" source="p8s2" target="p8s3" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="a8-3" parent="phase8" source="p8s3" target="p8s4" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="a8-4" parent="phase8" source="p8s4" target="p8s5" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="a8-5" parent="phase8" source="p8s5" target="p8s6" edge="1">
+                    <mxGeometry relative="1" as="geometry">
+                        <Array as="points">
+                            <mxPoint x="1050" y="140"/>
+                            <mxPoint x="130" y="140"/>
+                        </Array>
+                    </mxGeometry>
+                </mxCell>
+                <mxCell id="a8-6" parent="phase8" source="p8s6" target="p8s7" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="a8-7" parent="phase8" source="p8s7" target="p8s8" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="a8-8" parent="phase8" source="p8s8" target="p8s9" edge="1">
+                    <mxGeometry relative="1" as="geometry"/>
+                </mxCell>
+                <mxCell id="legend" value="LEGEND" style="swimlane;fillColor=#FFFFFF;strokeColor=#000000;fontStyle=1;fontSize=14;" parent="1" vertex="1">
+                    <mxGeometry x="1500" y="40" width="280" height="480" as="geometry"/>
+                </mxCell>
+                <mxCell id="l1" value="Infrastructure" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#BBDEFB;strokeColor=#1976D2;" parent="legend" vertex="1">
+                    <mxGeometry x="20" y="50" width="240" height="40" as="geometry"/>
+                </mxCell>
+                <mxCell id="l2" value="User Setup" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#E1BEE7;strokeColor=#6A1B9A;" parent="legend" vertex="1">
+                    <mxGeometry x="20" y="100" width="240" height="40" as="geometry"/>
+                </mxCell>
+                <mxCell id="l3" value="OS Requirements" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFE0B2;strokeColor=#EF6C00;" parent="legend" vertex="1">
+                    <mxGeometry x="20" y="150" width="240" height="40" as="geometry"/>
+                </mxCell>
+                <mxCell id="l4" value="Network Configuration" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#C8E6C9;strokeColor=#388E3C;" parent="legend" vertex="1">
+                    <mxGeometry x="20" y="200" width="240" height="40" as="geometry"/>
+                </mxCell>
+                <mxCell id="l5" value="System Setup" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#F8BBD0;strokeColor=#AD1457;" parent="legend" vertex="1">
+                    <mxGeometry x="20" y="250" width="240" height="40" as="geometry"/>
+                </mxCell>
+                <mxCell id="l6" value="ZDM Installation" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#FFF59D;strokeColor=#F9A825;" parent="legend" vertex="1">
+                    <mxGeometry x="20" y="300" width="240" height="40" as="geometry"/>
+                </mxCell>
+                <mxCell id="l7" value="SSH Configuration" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#B2DFDB;strokeColor=#00796B;" parent="legend" vertex="1">
+                    <mxGeometry x="20" y="350" width="240" height="40" as="geometry"/>
+                </mxCell>
+                <mxCell id="l8" value="Validation" style="rounded=1;whiteSpace=wrap;html=1;fillColor=#C5CAE9;strokeColor=#303F9F;" parent="legend" vertex="1">
+                    <mxGeometry x="20" y="400" width="240" height="40" as="geometry"/>
+                </mxCell>
+            </root>
+        </mxGraphModel>
+    </diagram>
+</mxfile>

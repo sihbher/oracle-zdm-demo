@@ -1,0 +1,26 @@
+---
+# =============================================================================
+# ZDM SSH Key Setup - Default Variables
+# =============================================================================
+# Section 4.2: Additional Configuration - SSH Key
+# Ensures SSH keys are in RSA PEM format for ZDM compatibility
+# =============================================================================
+
+# SSH key configuration
+zdm_ssh_key_path: "/home/zdmuser/.ssh/id_rsa"
+zdm_ssh_key_type: "rsa"
+zdm_ssh_key_bits: 4096
+zdm_ssh_key_comment: "ZDM Service Key {{ ansible_date_time.date }}"
+
+# Key format requirements
+zdm_ssh_key_format: "PEM"  # ZDM requires PEM format, not OpenSSH format
+zdm_ssh_key_passphrase: ""  # Empty passphrase required for automated operations
+
+# Permissions
+zdm_ssh_dir_mode: "0700"
+zdm_ssh_private_key_mode: "0600"
+zdm_ssh_public_key_mode: "0644"
+
+# Backup settings
+zdm_ssh_backup_enabled: true
+zdm_ssh_backup_dir: "/home/zdmuser/.ssh/backup"

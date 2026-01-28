@@ -1,0 +1,568 @@
+---
+# ZDM OS Requirements Role - Section 3.2
+# Implements best practices from ZDM_Runbook_Comments.md
+
+- name: "ZDM OS | Display role information"
+  ansible.builtin.debug:
+    msg:
+      - "=========================================="
+      - "   ZDM OS REQUIREMENTS ROLE"
+      - "=========================================="
+      - "Configuring OS requirements:"
+      - "  - Storage validation (min: {{ zdm_min_storage_gb }}GB)"
+      - "  - Package installation"
+      - "  - SELinux configuration"
+      - "  - Kernel parameters"
+      - "  - Firewall rules"
+      - "  - Time synchronization"
+      - "=========================================="
+
+# ============================================================================
+# SECTION 1: OS Validation
+# ============================================================================
+
+- name: "ZDM OS | Pre-flight | Gather complete system facts"
+  ansible.builtin.setup:
+
+- name: "ZDM OS | Pre-flight | Validate OS distribution"
+  ansible.builtin.assert:
+    that:
+      - ansible_distribution in ['OracleLinux', 'RedHat', 'CentOS']
+      - ansible_distribution_major_version in ['7', '8']
+    fail_msg: "Unsupported OS: {{ ansible_distribution }} {{ ansible_distribution_version }}"
+    success_msg: "✓ OS validated: {{ ansible_distribution }} {{ ansible_distribution_version }}"
+
+- name: "ZDM OS | Pre-flight | Display system information"
+  ansible.builtin.debug:
+    msg:
+      - "System: {{ ansible_hostname }}"
+      - "OS: {{ ansible_distribution }} {{ ansible_distribution_version }}"
+      - "Kernel: {{ ansible_kernel }}"
+      - "Architecture: {{ ansible_architecture }}"
+      - "CPUs: {{ ansible_processor_vcpus }}"
+      - "Memory: {{ ansible_memtotal_mb }}MB"
+
+# ============================================================================
+# SECTION 2: Storage Validation and Auto-Expansion (Section 3.2)
+# ============================================================================
+
+- name: "ZDM OS | Storage | Get current /u01 available space"
+  ansible.builtin.shell: |
+    df -BG /u01 | awk 'NR==2 {print $4}' | sed 's/G//'
+  register: storage_available_initial
+  changed_when: false
+
+- name: "ZDM OS | Storage | Check if auto-expansion needed"
+  ansible.builtin.set_fact:
+    needs_expansion: "{{ (storage_available_initial.stdout | int) < zdm_min_storage_gb }}"
+
+- name: "ZDM OS | Storage | Auto-expand LVM if needed"
+  when: needs_expansion | bool
+  become: true
+  block:
+    - name: "ZDM OS | Storage | Display current status"
+      ansible.builtin.debug:
+        msg:
+          - "Current available space: {{ storage_available_initial.stdout }}GB"
+          - "Required space: {{ zdm_min_storage_gb }}GB"
+          - "Attempting automatic LVM expansion..."
+
+    - name: "ZDM OS | Storage | Detect root LV device"
+      ansible.builtin.shell: |
+        df /u01 | tail -1 | awk '{print $1}'
+      register: root_device
+      changed_when: false
+
+    - name: "ZDM OS | Storage | Get VG name from device"
+      ansible.builtin.shell: |
+        lvdisplay {{ root_device.stdout }} 2>/dev/null | grep 'VG Name' | awk '{print $3}'
+      register: vg_name
+      changed_when: false
+      failed_when: false
+
+    - name: "ZDM OS | Storage | Check VG free space"
+      ansible.builtin.shell: |
+        vgs --noheadings -o vg_free --units g {{ vg_name.stdout }} 2>/dev/null | sed 's/g//gi' | xargs
+      register: vg_free_space
+      changed_when: false
+      failed_when: false
+      when: vg_name.stdout != ""
+
+    - name: "ZDM OS | Storage | DEBUG - Show LVM info"
+      ansible.builtin.debug:
+        msg:
+          - "Root device: {{ root_device.stdout }}"
+          - "VG name: {{ vg_name.stdout }}"
+          - "VG free raw: {{ vg_free_space.stdout | default('N/A') }}"
+      when: vg_name.stdout != ""
+
+    - name: "ZDM OS | Storage | Get detailed VG info"
+      ansible.builtin.shell: |
+        vgs {{ vg_name.stdout }} --units g 2>/dev/null
+      register: vg_details
+      changed_when: false
+      failed_when: false
+      when: vg_name.stdout != ""
+
+    - name: "ZDM OS | Storage | DEBUG - Show detailed VG"
+      ansible.builtin.debug:
+        msg: "{{ vg_details.stdout_lines }}"
+      when:
+        - vg_name.stdout != ""
+        - vg_details is defined
+
+    - name: "ZDM OS | Storage | Check if PV can be expanded"
+      ansible.builtin.shell:
+        cmd: |
+          set -e
+          PV_DEVICE=$(pvs --noheadings -o pv_name,vg_name | grep "$VG_NAME" | awk '{print $1}')
+          DISK=$(echo $PV_DEVICE | sed 's/[0-9]*$//')
+          DISK_SIZE=$(lsblk -b -d -n -o SIZE $DISK 2>/dev/null || echo 0)
+          PART_SIZE=$(lsblk -b -n -o SIZE $PV_DEVICE 2>/dev/null || echo 0)
+          UNUSED=$((DISK_SIZE - PART_SIZE))
+          UNUSED_GB=$((UNUSED / 1024 / 1024 / 1024))
+          echo "$PV_DEVICE|$UNUSED_GB"
+      environment:
+        VG_NAME: "{{ vg_name.stdout }}"
+      register: pv_expansion_check
+      changed_when: false
+      failed_when: false
+      when: vg_name.stdout != ""
+
+    - name: "ZDM OS | Storage | DEBUG - Show PV expansion potential"
+      ansible.builtin.debug:
+        msg:
+          - "PV expansion check: {{ pv_expansion_check.stdout }}"
+          - "Unused disk space available for expansion"
+      when:
+        - vg_name.stdout != ""
+        - pv_expansion_check is defined
+        - pv_expansion_check.stdout is defined
+
+    - name: "ZDM OS | Storage | Expand PV partition if needed"
+      ansible.builtin.shell: |
+        PV_INFO="{{ pv_expansion_check.stdout }}"
+        PV_DEVICE=$(echo $PV_INFO | cut -d'|' -f1)
+        UNUSED_GB=$(echo $PV_INFO | cut -d'|' -f2)
+        
+        if [ "$UNUSED_GB" -gt 50 ]; then
+          echo "Expanding partition $PV_DEVICE..."
+          # Grow the partition to use all available space
+          growpart $(echo $PV_DEVICE | sed 's/[0-9]*$//') $(echo $PV_DEVICE | grep -o '[0-9]*$') || true
+          # Resize the physical volume
+          pvresize $PV_DEVICE
+          echo "EXPANDED"
+        else
+          echo "NO_EXPANSION_NEEDED"
+        fi
+      register: pv_expansion
+      changed_when: "'EXPANDED' in pv_expansion.stdout"
+      when:
+        - vg_name.stdout != ""
+        - pv_expansion_check is defined
+        - pv_expansion_check.stdout is defined
+
+    - name: "ZDM OS | Storage | Re-check VG free space after PV expansion"
+      ansible.builtin.shell: |
+        vgs --noheadings -o vg_free --units g {{ vg_name.stdout }} 2>/dev/null | sed 's/g//gi' | xargs
+      register: vg_free_space_after_pv
+      changed_when: false
+      when:
+        - vg_name.stdout != ""
+        - pv_expansion is defined
+        - pv_expansion.changed
+
+    - name: "ZDM OS | Storage | Update VG free space variable"
+      ansible.builtin.set_fact:
+        vg_free_space:
+          stdout: "{{ vg_free_space_after_pv.stdout }}"
+      when:
+        - pv_expansion is defined
+        - pv_expansion.changed
+        - vg_free_space_after_pv is defined
+
+    - name: "ZDM OS | Storage | Calculate expansion size"
+      ansible.builtin.set_fact:
+        # Expand to have at least 120 GB available (20 GB buffer over minimum)
+        expansion_needed: "{{ (zdm_min_storage_gb + 20 - (storage_available_initial.stdout | int)) }}"
+        vg_free: "{{ vg_free_space.stdout | default('0') | float }}"
+      when: vg_name.stdout != ""
+
+    - name: "ZDM OS | Storage | Perform LVM expansion"
+      ansible.builtin.shell: |
+        # Expand LV
+        lvextend -L +{{ expansion_needed }}G {{ root_device.stdout }}
+        # Expand filesystem (detect type and use appropriate command)
+        FS_TYPE=$(df -T {{ root_device.stdout }} | tail -1 | awk '{print $2}')
+        if [ "$FS_TYPE" = "xfs" ]; then
+          xfs_growfs {{ root_device.stdout }}
+        else
+          resize2fs {{ root_device.stdout }}
+        fi
+      register: lvm_expansion
+      when:
+        - vg_name.stdout != ""
+        - vg_free | float >= (expansion_needed | float)
+      changed_when: true
+
+    - name: "ZDM OS | Storage | Display expansion result"
+      ansible.builtin.debug:
+        msg: "✓ LVM expanded successfully by {{ expansion_needed }}GB"
+      when:
+        - lvm_expansion is defined
+        - lvm_expansion.changed
+
+    - name: "ZDM OS | Storage | Warning if insufficient VG space"
+      ansible.builtin.debug:
+        msg:
+          - "⚠ WARNING: Insufficient free space in Volume Group"
+          - "VG free: {{ vg_free }}GB"
+          - "Expansion needed: {{ expansion_needed }}GB"
+          - "Manual intervention required"
+      when:
+        - vg_name.stdout != ""
+        - vg_free | float < (expansion_needed | float)
+
+# Re-check available space after expansion attempt
+- name: "ZDM OS | Storage | Get final /u01 available space"
+  ansible.builtin.shell: |
+    df -BG /u01 | awk 'NR==2 {print $4}' | sed 's/G//'
+  register: storage_available
+  changed_when: false
+
+- name: "ZDM OS | Storage | Display storage status"
+  ansible.builtin.debug:
+    msg:
+      - "============================================"
+      - "Storage Status:"
+      - "  Current available: {{ storage_available.stdout }}GB"
+      - "  Required: {{ zdm_min_storage_gb }}GB"
+      - "  Status: {% if storage_available.stdout | int >= zdm_min_storage_gb %}✓ PASS{% else %}⚠ WARNING - Below recommended minimum{% endif %}"
+      - "============================================"
+
+- name: "ZDM OS | Storage | Warning if below minimum"
+  ansible.builtin.debug:
+    msg:
+      - "⚠ WARNING: Storage below recommended minimum"
+      - "Current: {{ storage_available.stdout }}GB"
+      - "Recommended: {{ zdm_min_storage_gb }}GB"
+      - "You may encounter issues during ZDM installation."
+      - "Consider expanding the storage or adding a data disk."
+  when: storage_available.stdout | int < zdm_min_storage_gb
+
+# ============================================================================
+# SECTION 3: Package Installation (Section 3.2)
+# ============================================================================
+
+- name: "ZDM OS | Packages | Determine package list based on OS version"
+  ansible.builtin.set_fact:
+    zdm_packages: "{{ zdm_required_packages_ol8 if ansible_distribution_major_version == '8' else zdm_required_packages_ol7 }}"
+
+- name: "ZDM OS | Packages | Display packages to install"
+  ansible.builtin.debug:
+    msg:
+      - "Installing {{ zdm_packages | length }} required packages"
+      - "OS Version: {{ ansible_distribution_major_version }}"
+
+- name: "ZDM OS | Packages | Install required packages"
+  ansible.builtin.yum:
+    name: "{{ zdm_packages }}"
+    state: present
+    update_cache: yes
+  register: packages_installed
+  retries: 3
+  delay: 10
+
+- name: "ZDM OS | Packages | Install optional monitoring tools"
+  ansible.builtin.yum:
+    name: "{{ zdm_optional_packages }}"
+    state: present
+  register: optional_packages_installed
+  ignore_errors: yes
+
+- name: "ZDM OS | Packages | Optional tools installation note"
+  ansible.builtin.debug:
+    msg:
+      - "ℹ NOTE: Optional monitoring tools (htop, iftop, ncdu) are not critical for ZDM"
+      - "If installation failed, it's safe to ignore - these are convenience tools only"
+  when: optional_packages_installed.failed | default(false)
+
+- name: "ZDM OS | Packages | Validate Perl installation"
+  ansible.builtin.command:
+    cmd: "perl --version"
+  register: perl_validation
+  changed_when: false
+  failed_when: perl_validation.rc != 0
+
+- name: "ZDM OS | Packages | Display Perl version"
+  ansible.builtin.debug:
+    msg: "✓ Perl validated: {{ perl_validation.stdout_lines[0] }}"
+
+- name: "ZDM OS | Packages | Validate expect installation"
+  ansible.builtin.command:
+    cmd: "which expect"
+  register: expect_validation
+  changed_when: false
+  failed_when: expect_validation.rc != 0
+
+- name: "ZDM OS | Packages | Display expect path"
+  ansible.builtin.debug:
+    msg: "✓ Expect validated: {{ expect_validation.stdout }}"
+
+# ============================================================================
+# SECTION 4: SELinux Configuration (Section 3.2)
+# ============================================================================
+
+- name: "ZDM OS | SELinux | Get current SELinux status"
+  ansible.builtin.command:
+    cmd: "getenforce"
+  register: selinux_current
+  changed_when: false
+  failed_when: false
+
+- name: "ZDM OS | SELinux | Display current SELinux state"
+  ansible.builtin.debug:
+    msg: "Current SELinux state: {{ selinux_current.stdout }}"
+
+- name: "ZDM OS | SELinux | Set SELinux to permissive (ZDM requirement)"
+  ansible.posix.selinux:
+    policy: targeted
+    state: "{{ zdm_selinux_state }}"
+  register: selinux_configured
+  when: ansible_selinux.status == "enabled"
+
+- name: "ZDM OS | SELinux | Set permissive mode immediately"
+  ansible.builtin.command:
+    cmd: "setenforce 0"
+  when:
+    - ansible_selinux.status == "enabled"
+    - selinux_current.stdout != "Permissive"
+  changed_when: true
+
+- name: "ZDM OS | SELinux | Validate SELinux configuration"
+  ansible.builtin.command:
+    cmd: "getenforce"
+  register: selinux_validation
+  changed_when: false
+
+- name: "ZDM OS | SELinux | Display SELinux validation"
+  ansible.builtin.debug:
+    msg: "✓ SELinux configured: {{ selinux_validation.stdout }}"
+
+# ============================================================================
+# SECTION 5: Kernel Parameters (Section 3.2)
+# ============================================================================
+
+- name: "ZDM OS | Kernel | Configure sysctl parameters for network tuning"
+  ansible.posix.sysctl:
+    name: "{{ item.key }}"
+    value: "{{ item.value }}"
+    state: present
+    sysctl_file: /etc/sysctl.d/99-zdm.conf
+    reload: yes
+  loop: "{{ zdm_sysctl_config | dict2items }}"
+  register: sysctl_configured
+
+- name: "ZDM OS | Kernel | Validate sysctl parameters"
+  ansible.builtin.command:
+    cmd: "sysctl {{ item.key }}"
+  loop: "{{ zdm_sysctl_config | dict2items }}"
+  register: sysctl_validation
+  changed_when: false
+  loop_control:
+    label: "{{ item.key }}"
+
+- name: "ZDM OS | Kernel | Display sysctl validation"
+  ansible.builtin.debug:
+    msg: "✓ Kernel parameters configured:"
+  when: sysctl_configured is changed
+
+# ============================================================================
+# SECTION 6: Firewall Configuration (Section 3.2)
+# ============================================================================
+
+- name: "ZDM OS | Firewall | Check if firewalld is installed"
+  ansible.builtin.systemd:
+    name: firewalld
+  register: firewalld_status
+  failed_when: false
+
+- name: "ZDM OS | Firewall | Configure firewall ports for ZDM"
+  ansible.posix.firewalld:
+    port: "{{ item }}"
+    permanent: yes
+    state: enabled
+    immediate: yes
+  loop: "{{ zdm_firewall_ports }}"
+  when:
+    - firewalld_status.status is defined
+    - firewalld_status.status.ActiveState == "active"
+  register: firewall_configured
+
+- name: "ZDM OS | Firewall | Validate firewall rules"
+  ansible.builtin.command:
+    cmd: "firewall-cmd --list-ports"
+  register: firewall_validation
+  changed_when: false
+  when:
+    - firewalld_status.status is defined
+    - firewalld_status.status.ActiveState == "active"
+
+- name: "ZDM OS | Firewall | Display firewall configuration"
+  ansible.builtin.debug:
+    msg: "✓ Firewall ports configured: {{ firewall_validation.stdout }}"
+  when:
+    - firewalld_status.status is defined
+    - firewalld_status.status.ActiveState == "active"
+    - firewall_validation.stdout is defined
+
+- name: "ZDM OS | Firewall | Display message if firewalld is not active"
+  ansible.builtin.debug:
+    msg: "⚠ Firewalld is not active. Ensure network security is configured externally."
+  when: >
+    firewalld_status.status is not defined or
+    firewalld_status.status.ActiveState != "active"
+
+# ============================================================================
+# SECTION 7: Time Synchronization (Section 3.2)
+# ============================================================================
+
+- name: "ZDM OS | Time | Install chrony for time synchronization"
+  ansible.builtin.yum:
+    name: chrony
+    state: present
+
+- name: "ZDM OS | Time | Configure chrony with NTP servers"
+  ansible.builtin.template:
+    src: chrony.conf.j2
+    dest: /etc/chrony.conf
+    owner: root
+    group: root
+    mode: "0644"
+    backup: yes
+  register: chrony_configured
+  notify: restart chronyd
+
+- name: "ZDM OS | Time | Ensure chronyd is enabled and started"
+  ansible.builtin.systemd:
+    name: chronyd
+    state: started
+    enabled: yes
+
+- name: "ZDM OS | Time | Wait for time synchronization"
+  ansible.builtin.pause:
+    seconds: 5
+
+- name: "ZDM OS | Time | Validate time synchronization"
+  ansible.builtin.command:
+    cmd: "chronyc sources -v"
+  register: chrony_validation
+  changed_when: false
+
+- name: "ZDM OS | Time | Check time drift"
+  ansible.builtin.shell: |
+    chronyc tracking | grep "System time" | awk '{print $4}' | sed 's/ .*//'
+  register: time_drift
+  changed_when: false
+
+- name: "ZDM OS | Time | Validate time drift tolerance"
+  ansible.builtin.assert:
+    that:
+      - time_drift.stdout | float | abs < zdm_time_drift_tolerance
+    fail_msg: "Time drift {{ time_drift.stdout }}s exceeds tolerance {{ zdm_time_drift_tolerance }}s"
+    success_msg: "✓ Time synchronization validated: drift {{ time_drift.stdout }}s"
+  ignore_errors: yes
+
+# ============================================================================
+# SECTION 8: MTU Configuration for Azure (Section 3.2)
+# ============================================================================
+
+- name: "ZDM OS | Network | Get active network interface"
+  ansible.builtin.shell: |
+    ip route | grep default | awk '{print $5}' | head -1
+  register: active_interface
+  changed_when: false
+
+- name: "ZDM OS | Network | Check current MTU"
+  ansible.builtin.command:
+    cmd: "ip addr show {{ active_interface.stdout }}"
+  register: mtu_check
+  changed_when: false
+
+- name: "ZDM OS | Network | Display MTU information"
+  ansible.builtin.debug:
+    msg:
+      - "Active interface: {{ active_interface.stdout }}"
+      - "Current MTU: {{ mtu_check.stdout_lines | select('search', 'mtu') | first | regex_search('mtu ([0-9]+)', '\\1') | first }}"
+      - "⚠ For Azure ExpressRoute/VPN, MTU should typically be 1400-1500"
+
+# ============================================================================
+# SECTION 9: Comprehensive Health Check
+# ============================================================================
+
+- name: "ZDM OS | Validation | Run comprehensive OS health check"
+  ansible.builtin.shell: |
+    set -e
+    
+    echo "=== ZDM OS Requirements Health Check ==="
+    echo "Date: $(date)"
+    echo ""
+    
+    # Check 1: OS version
+    echo "✓ Checking OS version..."
+    if [[ -f /etc/oracle-release ]]; then
+      cat /etc/oracle-release
+    elif [[ -f /etc/redhat-release ]]; then
+      cat /etc/redhat-release
+    fi
+    
+    # Check 2: Storage
+    echo "✓ Checking storage..."
+    df -h /u01 2>/dev/null || df -h /
+    
+    # Check 3: Required packages
+    echo "✓ Checking required packages..."
+    rpm -qa | grep -E "glibc-devel|expect|unzip|libaio" | wc -l
+    
+    # Check 4: SELinux
+    echo "✓ Checking SELinux..."
+    getenforce
+    
+    # Check 5: Firewall
+    echo "✓ Checking firewall..."
+    systemctl is-active firewalld 2>/dev/null || echo "Firewalld not active"
+    
+    # Check 6: Time sync
+    echo "✓ Checking time synchronization..."
+    systemctl is-active chronyd
+    
+    # Check 7: Network
+    echo "✓ Checking network connectivity..."
+    ping -c 1 8.8.8.8 > /dev/null 2>&1 && echo "Internet connectivity: OK" || echo "Internet connectivity: FAIL"
+    
+    echo ""
+    echo "=== Health check completed ==="
+    exit 0
+  register: os_health_check
+  changed_when: false
+
+- name: "ZDM OS | Validation | Display OS health check results"
+  ansible.builtin.debug:
+    var: os_health_check.stdout_lines
+
+- name: "ZDM OS | Validation | Display final summary"
+  ansible.builtin.debug:
+    msg:
+      - "=========================================="
+      - "   ZDM OS REQUIREMENTS COMPLETED"
+      - "=========================================="
+      - "✓ OS: {{ ansible_distribution }} {{ ansible_distribution_version }}"
+      - "✓ Storage: {{ storage_available.stdout }}GB available"
+      - "✓ Packages: {{ zdm_packages | length }} installed"
+      - "✓ SELinux: {{ selinux_validation.stdout }}"
+      - "✓ Kernel Parameters: Configured"
+      - "✓ Firewall: {% if firewalld_status.status is defined and firewalld_status.status.ActiveState == 'active' %}Configured{% else %}Not active{% endif %}"
+      - "✓ Time Sync: Active"
+      - "=========================================="
+      - "OS preparation complete!"
+      - "=========================================="

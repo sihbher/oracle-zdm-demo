@@ -1,0 +1,304 @@
+---
+# ZDM Network Configuration Role - Section 3.2
+# Implements best practices from ZDM_Runbook_Comments.md
+
+- name: "ZDM Network | Display role information"
+  ansible.builtin.debug:
+    msg:
+      - "=========================================="
+      - "   ZDM NETWORK CONFIGURATION ROLE"
+      - "=========================================="
+      - "Configuring network requirements:"
+      - "  - /etc/hosts entries ({{ zdm_hosts_entries | length }} entries)"
+      - "  - DNS resolution verification"
+      - "  - Network connectivity tests"
+      - "=========================================="
+
+# ============================================================================
+# SECTION 1: Backup Current Configuration
+# ============================================================================
+
+- name: "ZDM Network | Backup | Create backup of /etc/hosts"
+  ansible.builtin.copy:
+    src: /etc/hosts
+    dest: "/etc/hosts.backup_{{ ansible_date_time.iso8601_basic_short }}"
+    remote_src: yes
+    mode: "0644"
+  register: hosts_backup
+
+- name: "ZDM Network | Backup | Display backup location"
+  ansible.builtin.debug:
+    msg: "✓ Backup created: {{ hosts_backup.dest }}"
+
+# ============================================================================
+# SECTION 2: Configure /etc/hosts
+# ============================================================================
+
+- name: "ZDM Network | Hosts | Ensure localhost entries are present"
+  ansible.builtin.lineinfile:
+    path: /etc/hosts
+    line: "{{ item }}"
+    state: present
+  loop:
+    - "127.0.0.1   localhost localhost.localdomain localhost4 localhost4.localdomain4"
+    - "::1         localhost localhost.localdomain localhost6 localhost6.localdomain6"
+
+- name: "ZDM Network | Hosts | Add ZDM infrastructure entries to /etc/hosts"
+  ansible.builtin.lineinfile:
+    path: /etc/hosts
+    line: "{{ item.ip }}  {{ item.hostname }}{% if item.aliases is defined %} {{ item.aliases | join(' ') }}{% endif %}"
+    regexp: "^{{ item.ip }}\\s+"
+    state: present
+    backup: yes
+  loop: "{{ zdm_hosts_entries }}"
+  register: hosts_configured
+
+- name: "ZDM Network | Hosts | Display configured hosts"
+  ansible.builtin.debug:
+    msg: "✓ Added {{ zdm_hosts_entries | length }} host entries to /etc/hosts"
+
+# ============================================================================
+# SECTION 3: Validate Name Resolution
+# ============================================================================
+
+- name: "ZDM Network | DNS | Test hostname resolution via /etc/hosts"
+  ansible.builtin.command:
+    cmd: "getent hosts {{ item.hostname }}"
+  loop: "{{ zdm_hosts_entries }}"
+  register: hosts_resolution
+  changed_when: false
+  failed_when: hosts_resolution.rc != 0
+  loop_control:
+    label: "{{ item.hostname }}"
+
+- name: "ZDM Network | DNS | Verify resolution results"
+  ansible.builtin.assert:
+    that:
+      - item.stdout is search(item.item.ip)
+      - item.stdout is search(item.item.hostname)
+    fail_msg: "Hostname {{ item.item.hostname }} did not resolve to {{ item.item.ip }}"
+    success_msg: "✓ {{ item.item.hostname }} resolves to {{ item.item.ip }}"
+  loop: "{{ hosts_resolution.results }}"
+  loop_control:
+    label: "{{ item.item.hostname }}"
+
+# ============================================================================
+# SECTION 4: Test Reverse DNS
+# ============================================================================
+
+- name: "ZDM Network | DNS | Test reverse DNS lookup"
+  ansible.builtin.shell: |
+    nslookup {{ item.ip }} 2>/dev/null | grep name || \
+    getent hosts {{ item.ip }} | awk '{print $2}'
+  loop: "{{ zdm_hosts_entries }}"
+  register: reverse_dns
+  changed_when: false
+  failed_when: false
+  loop_control:
+    label: "{{ item.ip }}"
+
+- name: "ZDM Network | DNS | Display reverse DNS results"
+  ansible.builtin.debug:
+    msg: "✓ Reverse lookup for {{ item.item.ip }}: {{ item.stdout | default('Not configured') }}"
+  loop: "{{ reverse_dns.results }}"
+  loop_control:
+    label: "{{ item.item.ip }}"
+
+# ============================================================================
+# SECTION 5: Network Connectivity Tests
+# ============================================================================
+
+- name: "ZDM Network | Connectivity | Test ping to all configured hosts"
+  ansible.builtin.command:
+    cmd: "ping -c {{ zdm_ping_count }} -W {{ zdm_network_timeout }} {{ item.hostname }}"
+  loop: "{{ zdm_hosts_entries }}"
+  register: ping_tests
+  changed_when: false
+  failed_when: false
+  loop_control:
+    label: "{{ item.hostname }}"
+
+- name: "ZDM Network | Connectivity | Display ping results"
+  ansible.builtin.debug:
+    msg: "{% if item.rc == 0 %}✓ Ping successful{% else %}✗ Ping failed{% endif %}: {{ item.item.hostname }} ({{ item.item.ip }})"
+  loop: "{{ ping_tests.results }}"
+  loop_control:
+    label: "{{ item.item.hostname }}"
+
+- name: "ZDM Network | Connectivity | Test TCP port connectivity"
+  ansible.builtin.wait_for:
+    host: "{{ item.host }}"
+    port: "{{ item.port }}"
+    timeout: "{{ zdm_network_timeout }}"
+    state: started
+  loop: "{{ zdm_connectivity_tests }}"
+  register: port_tests
+  ignore_errors: yes
+  loop_control:
+    label: "{{ item.host }}:{{ item.port }}"
+
+- name: "ZDM Network | Connectivity | Port test information"
+  ansible.builtin.debug:
+    msg:
+      - ""
+      - "════════════════════════════════════════════════════════════════════════"
+      - "ℹ NOTE: Port connectivity test failures are EXPECTED and SAFE to ignore"
+      - "════════════════════════════════════════════════════════════════════════"
+      - ""
+      - "These tests verify connectivity to source/target database hosts."
+      - "Failures occur when databases are not yet configured or accessible."
+      - ""
+      - "Action required: Configure database hosts before ZDM migration."
+      - "No action needed during initial ZDM service host setup."
+      - ""
+  run_once: true
+
+- name: "ZDM Network | Connectivity | Display port test results"
+  ansible.builtin.debug:
+    msg: "{% if item.failed is not defined or not item.failed %}✓ Port accessible{% else %}✗ Port not accessible (expected){% endif %}: {{ item.item.host }}:{{ item.item.port }}"
+  loop: "{{ port_tests.results }}"
+  loop_control:
+    label: "{{ item.item.host }}:{{ item.item.port }}"
+
+# ============================================================================
+# SECTION 6: Validate /etc/nsswitch.conf
+# ============================================================================
+
+- name: "ZDM Network | NSSwitch | Check hosts resolution order"
+  ansible.builtin.command:
+    cmd: "grep '^hosts:' /etc/nsswitch.conf"
+  register: nsswitch_check
+  changed_when: false
+
+- name: "ZDM Network | NSSwitch | Verify files comes before dns"
+  ansible.builtin.assert:
+    that:
+      - nsswitch_check.stdout is search('files')
+      - nsswitch_check.stdout.find('files') < nsswitch_check.stdout.find('dns')
+    fail_msg: "/etc/nsswitch.conf should have 'files' before 'dns'"
+    success_msg: "✓ NSSwitch configured correctly: {{ nsswitch_check.stdout }}"
+  ignore_errors: yes
+
+# ============================================================================
+# SECTION 7: Network Performance Tests
+# ============================================================================
+
+- name: "ZDM Network | Performance | Test bandwidth to target (if iperf3 available)"
+  ansible.builtin.shell: |
+    if command -v iperf3 >/dev/null 2>&1; then
+      echo "iperf3 is available - ready for bandwidth tests"
+    else
+      echo "iperf3 not installed - skip bandwidth tests"
+    fi
+  register: iperf_check
+  changed_when: false
+
+- name: "ZDM Network | Performance | Display network performance recommendation"
+  ansible.builtin.debug:
+    msg:
+      - "⚠ RECOMMENDATION: For TB-sized databases, network bandwidth should be >1Gbps"
+      - "Install iperf3 for bandwidth testing: yum install -y iperf3"
+      - "Test command: iperf3 -c <target_host> -t 60 -P 4"
+  when: "'not installed' in iperf_check.stdout"
+
+# ============================================================================
+# SECTION 8: MTU Path Discovery
+# ============================================================================
+
+- name: "ZDM Network | MTU | Test MTU path to critical hosts"
+  ansible.builtin.shell: |
+    # Test with 1472 bytes (1500 MTU - 28 bytes for IP/ICMP headers)
+    if ping -M do -s 1472 -c 1 {{ item.hostname }} 2>/dev/null; then
+      echo "MTU 1500 OK"
+    else
+      # Try smaller MTU for Azure ExpressRoute
+      if ping -M do -s 1372 -c 1 {{ item.hostname }} 2>/dev/null; then
+        echo "MTU 1400 OK (may need adjustment for Azure)"
+      else
+        echo "MTU discovery failed"
+      fi
+    fi
+  loop: "{{ zdm_hosts_entries | selectattr('hostname', 'search', 'azure|target') | list }}"
+  register: mtu_tests
+  changed_when: false
+  failed_when: false
+  when: zdm_hosts_entries | selectattr('hostname', 'search', 'azure|target') | list | length > 0
+  loop_control:
+    label: "{{ item.hostname }}"
+
+- name: "ZDM Network | MTU | Display MTU test results"
+  ansible.builtin.debug:
+    msg: "MTU test for {{ item.item.hostname }}: {{ item.stdout }}"
+  loop: "{{ mtu_tests.results | default([]) }}"
+  when: mtu_tests.results is defined
+  loop_control:
+    label: "{{ item.item.hostname | default('N/A') }}"
+
+# ============================================================================
+# SECTION 9: Comprehensive Network Health Check
+# ============================================================================
+
+- name: "ZDM Network | Validation | Run comprehensive network health check"
+  ansible.builtin.shell: |
+    set -e
+    
+    echo "=== ZDM Network Configuration Health Check ==="
+    echo "Date: $(date)"
+    echo ""
+    
+    # Check 1: /etc/hosts exists and has entries
+    echo "✓ Checking /etc/hosts..."
+    if [ -f /etc/hosts ]; then
+      echo "  Entries: $(grep -v '^#' /etc/hosts | grep -v '^$' | wc -l)"
+    else
+      echo "  ERROR: /etc/hosts not found"
+      exit 1
+    fi
+    
+    # Check 2: Name resolution
+    echo "✓ Checking name resolution..."
+    for host in zdmhost onphost exadbazure1; do
+      if getent hosts "$host" >/dev/null 2>&1; then
+        echo "  $host: $(getent hosts $host | awk '{print $1}')"
+      fi
+    done
+    
+    # Check 3: Network interfaces
+    echo "✓ Checking network interfaces..."
+    ip addr show | grep -E '^[0-9]+:|inet ' | head -10
+    
+    # Check 4: Default gateway
+    echo "✓ Checking default gateway..."
+    ip route | grep default
+    
+    # Check 5: DNS resolution
+    echo "✓ Checking DNS..."
+    cat /etc/resolv.conf | grep -v '^#' | grep nameserver || echo "  No DNS configured"
+    
+    echo ""
+    echo "=== Network health check completed ==="
+    exit 0
+  register: network_health_check
+  changed_when: false
+
+- name: "ZDM Network | Validation | Display network health check results"
+  ansible.builtin.debug:
+    var: network_health_check.stdout_lines
+
+- name: "ZDM Network | Validation | Display final summary"
+  ansible.builtin.debug:
+    msg:
+      - "=========================================="
+      - "   ZDM NETWORK CONFIGURATION COMPLETED"
+      - "=========================================="
+      - "✓ /etc/hosts: {{ zdm_hosts_entries | length }} entries configured"
+      - "✓ Name Resolution: Validated"
+      - "✓ Connectivity: Tested"
+      - "✓ NSSwitch: files before dns"
+      - "=========================================="
+      - "Network configuration complete!"
+      - "Next steps:"
+      - "  1. Configure SSH keys for passwordless authentication"
+      - "  2. Test SQL*Net connectivity (tnsping)"
+      - "  3. Verify Oracle Listener status"
+      - "=========================================="

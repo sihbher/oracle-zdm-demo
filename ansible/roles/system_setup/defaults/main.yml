@@ -1,0 +1,30 @@
+---
+# Default variables for system_setup role
+# These can be overridden in playbook or inventory
+
+# Data disk configuration
+data_disk_device: "/dev/sdc"
+zdm_mount_point: "/u02"
+
+# Logging
+log_file: "/var/log/zdm-ansible-setup.log"
+
+# System packages to install
+required_packages:
+  - unzip
+  - wget
+  - curl
+  - nfs-utils
+  - compat-libstdc++-33
+  - compat-libcap1
+  - ksh
+  - libaio
+  - libaio-devel
+  - libstdc++-devel
+  - sysstat
+  - bc
+  - make
+  - gcc
+  - gcc-c++
+  - binutils
+  - elfutils-libelf-devel

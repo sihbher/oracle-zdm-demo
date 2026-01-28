@@ -1,0 +1,32 @@
+---
+# Default variables for zdm_os_requirements role
+
+# Storage Requirements
+zdm_min_storage_gb: 100
+zdm_base_storage_gb: 150
+
+# SELinux Configuration
+zdm_selinux_state: permissive
+
+# Kernel Parameters
+zdm_sysctl_config:
+  net.core.rmem_max: 134217728
+  net.core.wmem_max: 134217728
+  net.ipv4.tcp_rmem: "4096 87380 134217728"
+  net.ipv4.tcp_wmem: "4096 65536 134217728"
+  net.ipv4.tcp_congestion_control: "cubic"
+
+# Firewall Ports
+zdm_firewall_ports:
+  - 8897/tcp
+  - 8898/tcp
+  - 8899/tcp
+  - 5000-7000/tcp
+
+# NTP Configuration
+zdm_ntp_servers:
+  - 0.pool.ntp.org
+  - 1.pool.ntp.org
+
+# Time sync tolerance (seconds)
+zdm_time_drift_tolerance: 5

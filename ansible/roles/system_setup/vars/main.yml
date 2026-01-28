@@ -1,0 +1,24 @@
+---
+# Variables for system_setup role
+# These are role-specific and should not typically be overridden
+
+# ZDM directory structure
+zdm_base_dirs:
+  - "{{ zdm_mount_point }}/software"
+  - "{{ zdm_mount_point }}/zdm/base"
+  - "{{ zdm_mount_point }}/zdm/patches"
+  - "{{ zdm_mount_point }}/zdm/inventory"
+  - "{{ zdm_mount_point }}/logs"
+  - "{{ zdm_mount_point }}/scripts"
+  - "{{ zdm_mount_point }}/backup"
+
+# System limits for Oracle
+oracle_limits:
+  - { domain: 'oracle', type: 'soft', item: 'nofile', value: '65536' }
+  - { domain: 'oracle', type: 'hard', item: 'nofile', value: '65536' }
+  - { domain: 'oracle', type: 'soft', item: 'nproc', value: '16384' }
+  - { domain: 'oracle', type: 'hard', item: 'nproc', value: '16384' }
+  - { domain: 'oracle', type: 'soft', item: 'stack', value: '10240' }
+  - { domain: 'oracle', type: 'hard', item: 'stack', value: '32768' }
+  - { domain: 'oracle', type: 'soft', item: 'memlock', value: 'unlimited' }
+  - { domain: 'oracle', type: 'hard', item: 'memlock', value: 'unlimited' }

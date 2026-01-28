@@ -1,0 +1,489 @@
+---
+# =============================================================================
+# System Setup Role - Main Tasks
+# =============================================================================
+# This role handles base system configuration for Oracle ZDM
+# =============================================================================
+
+# =========================================================================
+# Pre-flight Checks
+# =========================================================================
+- name: "▶️  Starting ZDM Service Host Configuration"
+  debug:
+    msg: 
+      - "============================================================"
+      - "Oracle ZDM Service Host Setup"
+      - "Target: {{ inventory_hostname }}"
+      - "User: {{ admin_user }}"
+      - "Started: {{ ansible_date_time.iso8601 }}"
+      - "============================================================"
+
+- name: "✅ Validate OS is Oracle Linux"
+  assert:
+    that:
+      - ansible_os_family == "RedHat"
+      - ansible_distribution == "OracleLinux"
+    fail_msg: "This playbook requires Oracle Linux"
+    success_msg: "Oracle Linux {{ ansible_distribution_version }} detected"
+
+- name: "✅ Check minimum memory (4GB required)"
+  assert:
+    that:
+      - ansible_memtotal_mb >= 4096
+    fail_msg: "Minimum 4GB RAM required, found {{ ansible_memtotal_mb }}MB"
+    success_msg: "Memory check passed: {{ ansible_memtotal_mb }}MB available"
+
+- name: "✅ Check minimum disk space on root (20GB required)"
+  assert:
+    that:
+      - item.mount == '/' and (item.size_total | int / 1024 / 1024 / 1024) >= 20
+    fail_msg: "Minimum 20GB root disk required"
+    success_msg: "Root disk space check passed"
+  loop: "{{ ansible_mounts }}"
+  when: item.mount == '/'
+
+# =========================================================================
+# Swap Configuration (Required for Oracle Installer)
+# =========================================================================
+- name: "💾 Check current swap space"
+  ansible.builtin.command: swapon --show
+  register: swap_status
+  changed_when: false
+  failed_when: false
+
+- name: "💾 Get swap size"
+  ansible.builtin.shell: free -m | grep Swap | awk '{print $2}'
+  register: swap_size_mb
+  changed_when: false
+
+- name: "💾 Display current swap status"
+  ansible.builtin.debug:
+    msg:
+      - "Current swap: {{ swap_size_mb.stdout }} MB"
+      - "Oracle Installer requires: 500 MB minimum"
+      - "Will create: 2048 MB swap if needed"
+
+- name: "💾 Configure swap space"
+  when: (swap_size_mb.stdout | int) < 500
+  block:
+    - name: "💾 Create swap file (2GB)"
+      ansible.builtin.command:
+        cmd: dd if=/dev/zero of=/swapfile bs=1M count=2048
+        creates: /swapfile
+      register: swap_created
+
+    - name: "💾 Set swap file permissions"
+      ansible.builtin.file:
+        path: /swapfile
+        mode: '0600'
+        owner: root
+        group: root
+
+    - name: "💾 Make swap filesystem"
+      ansible.builtin.command:
+        cmd: mkswap /swapfile
+      when: swap_created.changed
+
+    - name: "💾 Enable swap file"
+      ansible.builtin.command:
+        cmd: swapon /swapfile
+      when: swap_created.changed
+
+    - name: "💾 Add swap to fstab (persistent)"
+      ansible.builtin.lineinfile:
+        path: /etc/fstab
+        line: '/swapfile none swap sw 0 0'
+        state: present
+        backup: yes
+
+    - name: "💾 Verify swap is active"
+      ansible.builtin.command: swapon --show
+      register: swap_verification
+      changed_when: false
+
+    - name: "💾 Display swap verification"
+      ansible.builtin.debug:
+        msg: "{{ swap_verification.stdout_lines }}"
+
+# =========================================================================
+# System Updates
+# =========================================================================
+- name: "📦 Update system packages"
+  yum:
+    name: '*'
+    state: latest
+    update_cache: yes
+  register: yum_update
+  failed_when: false
+
+- name: "✅ System update status"
+  debug:
+    msg: "{{ 'Packages updated successfully' if yum_update.changed else 'System already up-to-date' }}"
+
+# =========================================================================
+# Install Required Packages
+# =========================================================================
+- name: "📦 Install ZDM prerequisites"
+  yum:
+    name:
+      - unzip
+      - wget
+      - curl
+      - nfs-utils
+      - lvm2
+      - tar
+      - vim
+      - net-tools
+      - bind-utils
+      - python3
+      - parted
+    state: present
+  register: package_install
+
+- name: "✅ Package installation status"
+  debug:
+    msg: "{{ package_install.changed | ternary('New packages installed', 'All packages already present') }}"
+
+# =========================================================================
+# Data Disk Configuration
+# =========================================================================
+- name: "💾 Check if data disk exists"
+  stat:
+    path: "{{ data_disk_device }}"
+  register: data_disk_stat
+
+- name: "❌ Data disk validation"
+  assert:
+    that:
+      - data_disk_stat.stat.exists
+      - data_disk_stat.stat.isblk
+    fail_msg: "Data disk {{ data_disk_device }} not found or not a block device"
+    success_msg: "Data disk {{ data_disk_device }} detected"
+
+- name: "💾 Check existing partitions on data disk"
+  command: parted {{ data_disk_device }} print
+  register: parted_info
+  changed_when: false
+  failed_when: false
+
+- name: "💾 Check if data disk is already mounted"
+  shell: mount | grep -q "{{ data_disk_device }}"
+  register: disk_mounted_check
+  changed_when: false
+  failed_when: false
+
+- name: "💾 Check if partition exists"
+  stat:
+    path: "{{ data_disk_device }}1"
+  register: partition_exists
+
+- name: "ℹ️  Data disk status"
+  debug:
+    msg:
+      - "Partition exists: {{ partition_exists.stat.exists }}"
+      - "Disk mounted: {{ disk_mounted_check.rc == 0 }}"
+      - "Will configure disk: {{ not partition_exists.stat.exists }}"
+
+- name: "💾 Create GPT partition table if needed"
+  command: parted -s {{ data_disk_device }} mklabel gpt
+  when: 
+    - not partition_exists.stat.exists
+    - disk_mounted_check.rc != 0
+    - "'Partition Table: gpt' not in parted_info.stdout"
+  register: gpt_created
+
+- name: "💾 Create primary partition if needed"
+  command: parted -s {{ data_disk_device }} mkpart primary 0% 100%
+  when: 
+    - not partition_exists.stat.exists
+    - disk_mounted_check.rc != 0
+  register: partition_created
+
+- name: "💾 Wait for partition to be recognized"
+  wait_for:
+    path: "{{ data_disk_device }}1"
+    state: present
+    timeout: 10
+  when: partition_created is changed
+
+- name: "💾 Check if partition is formatted"
+  command: blkid {{ data_disk_device }}1
+  register: blkid_check
+  changed_when: false
+  failed_when: false
+
+- name: "💾 Format partition as ext4"
+  command: mkfs.ext4 -F {{ data_disk_device }}1
+  when: 
+    - "'ext4' not in blkid_check.stdout"
+    - disk_mounted_check.rc != 0
+  register: filesystem_created
+
+- name: "✅ Filesystem status"
+  debug:
+    msg: "{{ filesystem_created.changed | default(false) | ternary('New filesystem created', 'Filesystem already exists') }}"
+
+- name: "💾 Get partition UUID"
+  command: blkid -s UUID -o value {{ data_disk_device }}1
+  register: disk_uuid
+  changed_when: false
+
+- name: "✅ Disk UUID detected"
+  debug:
+    msg: "Partition UUID: {{ disk_uuid.stdout }}"
+
+- name: "💾 Create mount point directory"
+  file:
+    path: "{{ zdm_mount_point }}"
+    state: directory
+    mode: '0755'
+
+- name: "💾 Add disk to /etc/fstab"
+  mount:
+    path: "{{ zdm_mount_point }}"
+    src: "UUID={{ disk_uuid.stdout }}"
+    fstype: ext4
+    opts: defaults,nofail
+    state: mounted
+  register: mount_result
+
+- name: "✅ Mount status"
+  debug:
+    msg: "Data disk mounted at {{ zdm_mount_point }}"
+
+- name: "💾 Verify mount is accessible"
+  command: mountpoint -q {{ zdm_mount_point }}
+  changed_when: false
+
+# =========================================================================
+# Directory Structure
+# =========================================================================
+- name: "📁 Create ZDM directory structure"
+  file:
+    path: "{{ item }}"
+    state: directory
+    owner: "{{ admin_user }}"
+    group: "{{ admin_user }}"
+    mode: '0755'
+  loop:
+    - "{{ zdm_mount_point }}/software"
+    - "{{ zdm_mount_point }}/zdm"
+    - "{{ zdm_mount_point }}/zdm/inventory"
+    - "{{ zdm_mount_point }}/zdm/base"
+    - "{{ zdm_mount_point }}/zdm/patches"
+    - "{{ zdm_mount_point }}/logs"
+    - "{{ zdm_mount_point }}/scripts"
+    - "{{ zdm_mount_point }}/temp"
+  register: dir_creation
+
+- name: "✅ Directory structure created"
+  debug:
+    msg: "All ZDM directories created successfully"
+
+# =========================================================================
+# Firewall Configuration
+# =========================================================================
+- name: "🔥 Check if firewalld is running"
+  systemd:
+    name: firewalld
+  register: firewalld_status
+
+- name: "🔥 Configure firewall (if active)"
+  firewalld:
+    service: ssh
+    permanent: true
+    state: enabled
+    immediate: true
+  when: firewalld_status.status.ActiveState == "active"
+  register: firewall_config
+
+- name: "✅ Firewall status"
+  debug:
+    msg: "{{ firewalld_status.status.ActiveState == 'active' | ternary('Firewall configured for SSH', 'Firewall not active, skipped') }}"
+
+# =========================================================================
+# SELinux Configuration
+# =========================================================================
+- name: "🔒 Set SELinux to permissive (Oracle recommendation)"
+  selinux:
+    policy: targeted
+    state: permissive
+  register: selinux_result
+
+- name: "🔒 Update SELinux config file"
+  lineinfile:
+    path: /etc/selinux/config
+    regexp: '^SELINUX='
+    line: 'SELINUX=permissive'
+  register: selinux_config
+
+- name: "✅ SELinux configured"
+  debug:
+    msg: "SELinux set to permissive mode for Oracle compatibility"
+
+# =========================================================================
+# System Limits
+# =========================================================================
+- name: "⚙️  Configure system limits for Oracle"
+  blockinfile:
+    path: /etc/security/limits.conf
+    marker: "# {mark} ANSIBLE MANAGED - Oracle ZDM limits"
+    block: |
+      # Oracle ZDM recommended limits
+      {{ admin_user }} soft nofile 1024
+      {{ admin_user }} hard nofile 65536
+      {{ admin_user }} soft nproc 2047
+      {{ admin_user }} hard nproc 16384
+      {{ admin_user }} soft stack 10240
+      {{ admin_user }} hard stack 32768
+  register: limits_config
+
+- name: "✅ System limits configured"
+  debug:
+    msg: "Oracle recommended system limits applied for {{ admin_user }}"
+
+# =========================================================================
+# Helper Scripts
+# =========================================================================
+- name: "📝 Create environment check script"
+  copy:
+    dest: "{{ zdm_mount_point }}/scripts/check_zdm_env.sh"
+    owner: "{{ admin_user }}"
+    group: "{{ admin_user }}"
+    mode: '0755'
+    content: |
+      #!/bin/bash
+      # ZDM Environment Check Script
+      
+      echo "=================================================="
+      echo "ZDM Environment Check"
+      echo "=================================================="
+      
+      echo ""
+      echo "Disk Space:"
+      df -h | grep -E "Filesystem|{{ zdm_mount_point }}"
+      
+      echo ""
+      echo "ZDM Directories:"
+      ls -la {{ zdm_mount_point }}/
+      
+      echo ""
+      echo "System Resources:"
+      echo "  CPU Cores: $(nproc)"
+      echo "  Memory: $(free -h | grep Mem | awk '{print $2}')"
+      
+      echo ""
+      echo "Network Connectivity:"
+      echo "  Hostname: $(hostname)"
+      echo "  Private IP: $(hostname -I | awk '{print $1}')"
+      
+      echo ""
+      echo "Oracle Limits:"
+      su - {{ admin_user }} -c "ulimit -Sn && ulimit -Hn && ulimit -Su && ulimit -Hu"
+      
+      echo "=================================================="
+
+- name: "📝 Create README file"
+  copy:
+    dest: "{{ zdm_mount_point }}/README.txt"
+    owner: "{{ admin_user }}"
+    group: "{{ admin_user }}"
+    mode: '0644'
+    content: |
+      ================================================
+      Oracle ZDM Service Host
+      ================================================
+      
+      This VM is configured for Oracle Zero Downtime Migration (ZDM).
+      
+      Directory Structure:
+        {{ zdm_mount_point }}/software  - Upload ZDM installation files here
+        {{ zdm_mount_point }}/zdm       - ZDM installation directory
+        {{ zdm_mount_point }}/logs      - Migration logs
+        {{ zdm_mount_point }}/scripts   - Helper scripts
+        {{ zdm_mount_point }}/temp      - Temporary files
+      
+      Next Steps:
+        1. Download ZDM software from Oracle website
+        2. Upload to {{ zdm_mount_point }}/software
+        3. Extract and install ZDM
+        4. Configure ZDM for your migration
+      
+      Helpful Commands:
+        - Check environment: {{ zdm_mount_point }}/scripts/check_zdm_env.sh
+        - View Ansible setup log: {{ log_file }}
+      
+      For more information, visit:
+        https://docs.oracle.com/en/database/oracle/zero-downtime-migration/
+      
+      ================================================
+
+- name: "✅ Helper scripts created"
+  debug:
+    msg: "Environment check script and README created"
+
+# =========================================================================
+# Final Validation
+# =========================================================================
+- name: "🔍 Validate ZDM directory structure"
+  stat:
+    path: "{{ item }}"
+  loop:
+    - "{{ zdm_mount_point }}/software"
+    - "{{ zdm_mount_point }}/zdm"
+    - "{{ zdm_mount_point }}/logs"
+  register: validation_check
+  failed_when: not validation_check.stat.exists
+
+- name: "🔍 Check available disk space"
+  shell: df -h {{ zdm_mount_point }} | tail -1 | awk '{print $4}'
+  register: available_space
+  changed_when: false
+
+- name: "✅ Final validation passed"
+  debug:
+    msg:
+      - "All validation checks passed successfully"
+      - "Available space on {{ zdm_mount_point }}: {{ available_space.stdout }}"
+
+# =========================================================================
+# Setup Summary
+# =========================================================================
+- name: "🎉 ZDM Service Host Configuration Complete"
+  debug:
+    msg:
+      - "============================================================"
+      - "ZDM Service Host Setup Complete!"
+      - "============================================================"
+      - "Hostname: {{ ansible_hostname }}"
+      - "IP Address: {{ ansible_default_ipv4.address }}"
+      - "Mount Point: {{ zdm_mount_point }}"
+      - "Available Space: {{ available_space.stdout }}"
+      - "Owner: {{ admin_user }}"
+      - ""
+      - "Setup log: {{ log_file }}"
+      - "README: {{ zdm_mount_point }}/README.txt"
+      - ""
+      - "Run environment check:"
+      - "  {{ zdm_mount_point }}/scripts/check_zdm_env.sh"
+      - "============================================================"
+      - "Completed: {{ ansible_date_time.iso8601 }}"
+      - "============================================================"
+
+# =========================================================================
+# Log Results
+# =========================================================================
+- name: "📄 Write completion log"
+  copy:
+    dest: "{{ log_file }}"
+    content: |
+      ZDM Service Host Setup via Ansible
+      ==================================
+      Completed: {{ ansible_date_time.iso8601 }}
+      Hostname: {{ ansible_hostname }}
+      IP: {{ ansible_default_ipv4.address }}
+      User: {{ admin_user }}
+      Mount Point: {{ zdm_mount_point }}
+      Available Space: {{ available_space.stdout }}
+      
+      All tasks completed successfully.

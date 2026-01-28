@@ -1,0 +1,349 @@
+---
+# =============================================================================
+# ZDM SSH Key Setup Role - Section 4.2
+# =============================================================================
+# Implements runbook section 4.2: Additional Configuration - SSH Key
+#
+# Purpose:
+#   - Ensures SSH keys are in RSA format (ZDM requirement)
+#   - Generates new RSA keys in PEM format if not present
+#   - Validates key format and permissions
+#   - Creates backups before modifying existing keys
+#
+# Requirements per runbook:
+#   - Keys MUST be RSA format (not ECDSA, ED25519)
+#   - Keys MUST be in PEM format (not OpenSSH format)
+#   - Private key MUST NOT have passphrase (automated operations)
+#   - Minimum 2048-bit, recommended 4096-bit
+#   - Proper permissions: 600 for private, 644 for public
+# =============================================================================
+
+- name: "🔑 Display SSH key setup information"
+  ansible.builtin.debug:
+    msg:
+      - "=========================================="
+      - "   SSH KEY SETUP (Section 4.2)"
+      - "=========================================="
+      - "ZDM requires RSA keys in PEM format"
+      - "Key path: {{ zdm_ssh_key_path }}"
+      - "Key size: {{ zdm_ssh_key_bits }}-bit"
+      - "Format: {{ zdm_ssh_key_format }}"
+      - "=========================================="
+
+# =============================================================================
+# SECTION 1: Validate SSH Directory Structure
+# =============================================================================
+
+- name: "🔑 SSH Key | Ensure .ssh directory exists for zdmuser"
+  ansible.builtin.file:
+    path: /home/zdmuser/.ssh
+    state: directory
+    owner: zdmuser
+    group: zdm
+    mode: "{{ zdm_ssh_dir_mode }}"
+
+- name: "🔑 SSH Key | Ensure backup directory exists"
+  ansible.builtin.file:
+    path: "{{ zdm_ssh_backup_dir }}"
+    state: directory
+    owner: zdmuser
+    group: zdm
+    mode: "{{ zdm_ssh_dir_mode }}"
+  when: zdm_ssh_backup_enabled
+
+# =============================================================================
+# SECTION 2: Check Existing SSH Keys
+# =============================================================================
+
+- name: "🔑 SSH Key | Check if SSH private key exists"
+  ansible.builtin.stat:
+    path: "{{ zdm_ssh_key_path }}"
+  register: ssh_private_key_stat
+
+- name: "🔑 SSH Key | Check if SSH public key exists"
+  ansible.builtin.stat:
+    path: "{{ zdm_ssh_key_path }}.pub"
+  register: ssh_public_key_stat
+
+- name: "🔑 SSH Key | Display existing key status"
+  ansible.builtin.debug:
+    msg:
+      - "Private key exists: {{ ssh_private_key_stat.stat.exists }}"
+      - "Public key exists: {{ ssh_public_key_stat.stat.exists }}"
+
+# =============================================================================
+# SECTION 3: Validate Existing Key Format (if exists)
+# =============================================================================
+
+- name: "🔑 SSH Key | Check existing key format"
+  when: ssh_private_key_stat.stat.exists
+  block:
+    - name: "🔑 SSH Key | Read first line of private key"
+      ansible.builtin.command:
+        cmd: head -n1 {{ zdm_ssh_key_path }}
+      register: key_header
+      changed_when: false
+      become: yes
+      become_user: zdmuser
+
+    - name: "🔑 SSH Key | Display key format"
+      ansible.builtin.debug:
+        msg:
+          - "Current key header: {{ key_header.stdout }}"
+          - "Expected: -----BEGIN RSA PRIVATE KEY-----"
+          - "Valid RSA PEM format: {{ 'RSA PRIVATE KEY' in key_header.stdout }}"
+
+    - name: "🔑 SSH Key | Set key format validation flag"
+      ansible.builtin.set_fact:
+        key_is_valid_format: "{{ 'RSA PRIVATE KEY' in key_header.stdout }}"
+
+    - name: "🔑 SSH Key | Get key type information"
+      ansible.builtin.command:
+        cmd: ssh-keygen -l -f {{ zdm_ssh_key_path }}
+      register: key_info
+      changed_when: false
+      become: yes
+      become_user: zdmuser
+      failed_when: false
+
+    - name: "🔑 SSH Key | Display key information"
+      ansible.builtin.debug:
+        msg: "{{ key_info.stdout }}"
+      when: key_info.rc == 0
+
+# =============================================================================
+# SECTION 4: Backup Existing Keys (if present and will be modified)
+# =============================================================================
+
+- name: "🔑 SSH Key | Backup existing keys before modification"
+  when:
+    - ssh_private_key_stat.stat.exists
+    - zdm_ssh_backup_enabled
+    - key_is_valid_format is defined
+    - not key_is_valid_format
+  block:
+    - name: "🔑 SSH Key | Create timestamp for backup"
+      ansible.builtin.set_fact:
+        backup_timestamp: "{{ ansible_date_time.iso8601_basic_short }}"
+
+    - name: "🔑 SSH Key | Backup private key"
+      ansible.builtin.copy:
+        src: "{{ zdm_ssh_key_path }}"
+        dest: "{{ zdm_ssh_backup_dir }}/id_rsa.backup_{{ backup_timestamp }}"
+        remote_src: yes
+        owner: zdmuser
+        group: zdm
+        mode: "0600"
+
+    - name: "🔑 SSH Key | Backup public key"
+      ansible.builtin.copy:
+        src: "{{ zdm_ssh_key_path }}.pub"
+        dest: "{{ zdm_ssh_backup_dir }}/id_rsa.pub.backup_{{ backup_timestamp }}"
+        remote_src: yes
+        owner: zdmuser
+        group: zdm
+        mode: "0644"
+      when: ssh_public_key_stat.stat.exists
+
+    - name: "🔑 SSH Key | Display backup location"
+      ansible.builtin.debug:
+        msg:
+          - "=========================================="
+          - "Keys backed up to:"
+          - "  {{ zdm_ssh_backup_dir }}/id_rsa.backup_{{ backup_timestamp }}"
+          - "  {{ zdm_ssh_backup_dir }}/id_rsa.pub.backup_{{ backup_timestamp }}"
+          - "=========================================="
+
+# =============================================================================
+# SECTION 5: Generate or Convert SSH Keys
+# =============================================================================
+
+- name: "🔑 SSH Key | Generate new RSA SSH key in PEM format"
+  when: >
+    not ssh_private_key_stat.stat.exists or
+    (key_is_valid_format is defined and not key_is_valid_format)
+  block:
+    - name: "🔑 SSH Key | Remove old keys if format is invalid"
+      ansible.builtin.file:
+        path: "{{ item }}"
+        state: absent
+      loop:
+        - "{{ zdm_ssh_key_path }}"
+        - "{{ zdm_ssh_key_path }}.pub"
+      when:
+        - key_is_valid_format is defined
+        - not key_is_valid_format
+
+    - name: "🔑 SSH Key | Generate new RSA key pair in PEM format"
+      ansible.builtin.command:
+        cmd: >
+          ssh-keygen -t {{ zdm_ssh_key_type }}
+          -b {{ zdm_ssh_key_bits }}
+          -m {{ zdm_ssh_key_format }}
+          -f {{ zdm_ssh_key_path }}
+          -N "{{ zdm_ssh_key_passphrase }}"
+          -C "{{ zdm_ssh_key_comment }}"
+        creates: "{{ zdm_ssh_key_path }}"
+      become: yes
+      become_user: zdmuser
+
+    - name: "🔑 SSH Key | Set fact that new key was generated"
+      ansible.builtin.set_fact:
+        new_key_generated: true
+
+# =============================================================================
+# SECTION 6: Set Proper Permissions
+# =============================================================================
+
+- name: "🔑 SSH Key | Set correct permissions on .ssh directory"
+  ansible.builtin.file:
+    path: /home/zdmuser/.ssh
+    state: directory
+    owner: zdmuser
+    group: zdm
+    mode: "{{ zdm_ssh_dir_mode }}"
+
+- name: "🔑 SSH Key | Set correct permissions on private key"
+  ansible.builtin.file:
+    path: "{{ zdm_ssh_key_path }}"
+    owner: zdmuser
+    group: zdm
+    mode: "{{ zdm_ssh_private_key_mode }}"
+  when: ssh_private_key_stat.stat.exists or new_key_generated is defined
+
+- name: "🔑 SSH Key | Set correct permissions on public key"
+  ansible.builtin.file:
+    path: "{{ zdm_ssh_key_path }}.pub"
+    owner: zdmuser
+    group: zdm
+    mode: "{{ zdm_ssh_public_key_mode }}"
+  when: ssh_public_key_stat.stat.exists or new_key_generated is defined
+
+# =============================================================================
+# SECTION 7: Validate Final Key Setup
+# =============================================================================
+
+- name: "🔑 SSH Key | Validate final key format"
+  ansible.builtin.command:
+    cmd: head -n1 {{ zdm_ssh_key_path }}
+  register: final_key_header
+  changed_when: false
+  become: yes
+  become_user: zdmuser
+
+- name: "🔑 SSH Key | Validate key can be loaded"
+  ansible.builtin.command:
+    cmd: ssh-keygen -y -f {{ zdm_ssh_key_path }}
+  register: key_validation
+  changed_when: false
+  become: yes
+  become_user: zdmuser
+  failed_when: key_validation.rc != 0
+
+- name: "🔑 SSH Key | Get final key fingerprint"
+  ansible.builtin.command:
+    cmd: ssh-keygen -lf {{ zdm_ssh_key_path }}
+  register: key_fingerprint
+  changed_when: false
+  become: yes
+  become_user: zdmuser
+
+- name: "🔑 SSH Key | Display final key information"
+  ansible.builtin.debug:
+    msg:
+      - "=========================================="
+      - "✓ SSH Key Setup Complete"
+      - "=========================================="
+      - "Key header: {{ final_key_header.stdout }}"
+      - "Key info: {{ key_fingerprint.stdout }}"
+      - "Key format: {{ 'VALID RSA PEM' if 'RSA PRIVATE KEY' in final_key_header.stdout else 'INVALID FORMAT' }}"
+      - "Key type: {{ 'RSA' if 'RSA' in key_fingerprint.stdout else 'UNKNOWN' }}"
+      - "=========================================="
+
+- name: "🔑 SSH Key | Read public key for distribution"
+  ansible.builtin.command:
+    cmd: cat {{ zdm_ssh_key_path }}.pub
+  register: public_key_content
+  changed_when: false
+  become: yes
+  become_user: zdmuser
+
+- name: "🔑 SSH Key | Display public key for deployment"
+  ansible.builtin.debug:
+    msg:
+      - "=========================================="
+      - "   PUBLIC KEY (deploy to target hosts)"
+      - "=========================================="
+      - "{{ public_key_content.stdout }}"
+      - "=========================================="
+      - ""
+      - "Next steps:"
+      - "1. Copy this public key to source database hosts:"
+      - "   ssh-copy-id -i {{ zdm_ssh_key_path }}.pub onpuser@sourcehost"
+      - ""
+      - "2. Copy this public key to target database hosts:"
+      - "   ssh-copy-id -i {{ zdm_ssh_key_path }}.pub opc@targethost"
+      - ""
+      - "3. Test connectivity:"
+      - "   ssh -i {{ zdm_ssh_key_path }} onpuser@sourcehost"
+      - "=========================================="
+
+# =============================================================================
+# SECTION 8: Create Key Information Summary File
+# =============================================================================
+
+- name: "🔑 SSH Key | Create SSH key information file"
+  ansible.builtin.copy:
+    dest: /home/zdmuser/.ssh/KEY_INFO.txt
+    owner: zdmuser
+    group: zdm
+    mode: "0644"
+    content: |
+      ZDM SSH Key Information
+      =======================
+      Generated: {{ ansible_date_time.iso8601 }}
+      
+      Key Details:
+      - Type: RSA {{ zdm_ssh_key_bits }}-bit
+      - Format: PEM (ZDM compatible)
+      - Passphrase: None (required for automation)
+      - Location: {{ zdm_ssh_key_path }}
+      
+      Key Fingerprint:
+      {{ key_fingerprint.stdout }}
+      
+      Permissions:
+      - .ssh directory: {{ zdm_ssh_dir_mode }}
+      - Private key: {{ zdm_ssh_private_key_mode }}
+      - Public key: {{ zdm_ssh_public_key_mode }}
+      
+      Public Key:
+      {{ public_key_content.stdout }}
+      
+      Deployment Instructions:
+      ========================
+      
+      1. Source Database Hosts:
+         ssh-copy-id -i {{ zdm_ssh_key_path }}.pub onpuser@<source_host>
+      
+      2. Target Database Hosts:
+         ssh-copy-id -i {{ zdm_ssh_key_path }}.pub opc@<target_host>
+      
+      3. Verify Connectivity:
+         ssh -i {{ zdm_ssh_key_path }} onpuser@<source_host>
+         ssh -i {{ zdm_ssh_key_path }} opc@<target_host>
+      
+      Security Notes:
+      ===============
+      - Private key has NO passphrase (required for ZDM automation)
+      - Keep private key secure (600 permissions)
+      - Rotate keys every 90 days
+      - Never commit keys to version control
+      
+      Backup Location:
+      ================
+      {% if zdm_ssh_backup_enabled and backup_timestamp is defined %}
+      {{ zdm_ssh_backup_dir }}/id_rsa.backup_{{ backup_timestamp }}
+      {% else %}
+      No backup created (new key generation)
+      {% endif %}

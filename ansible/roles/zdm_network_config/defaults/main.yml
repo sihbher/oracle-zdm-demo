@@ -1,0 +1,24 @@
+---
+# Default variables for zdm_network_config role
+
+# /etc/hosts entries
+zdm_hosts_entries:
+  - { ip: "10.0.1.10", hostname: "zdmhost", aliases: ["zdmhost.example.com"] }
+  - { ip: "10.0.2.10", hostname: "onphost", aliases: ["onphost.example.com", "source"] }
+  - { ip: "10.1.2.10", hostname: "exadbazure1", aliases: ["exadbazure1.oraclevcn.com", "target"] }
+  - { ip: "10.1.2.11", hostname: "exadbazure2", aliases: ["exadbazure2.oraclevcn.com"] }
+  - { ip: "10.1.2.20", hostname: "target-scan", aliases: ["target-scan.oraclevcn.com", "demo-scan"] }
+
+# DNS Configuration
+zdm_dns_servers: []
+zdm_search_domains: []
+
+# Connectivity test targets
+zdm_connectivity_tests:
+  - { host: "zdmhost", port: 22 }
+  - { host: "onphost", port: 1521 }
+  - { host: "exadbazure1", port: 1521 }
+
+# Network validation
+zdm_ping_count: 3
+zdm_network_timeout: 10

@@ -1,0 +1,629 @@
+---
+# =============================================================================
+# ZDM Installation Role - Section 4.1
+# =============================================================================
+# Implements ZDM software download and installation following runbook section 4.1
+#
+# Strategy:
+#   1. Check if ZDM already exists in {{ zdm_software_dir }}/
+#   2. Download from Azure Storage Account (using Managed Identity)
+#   3. Extract and install ZDM software
+#   4. Configure and start ZDM service
+#
+# Note: This role ONLY supports Azure Storage download. No other methods available.
+# =============================================================================
+
+- name: "ZDM Install | Display role information"
+  ansible.builtin.debug:
+    msg:
+      - "=========================================="
+      - "   ZDM INSTALLATION ROLE (Section 4.1)"
+      - "=========================================="
+      - "Installing ZDM version: {{ zdm_version }}"
+      - "Download method: Azure Storage Account"
+      - "Software directory: {{ zdm_software_dir }}"
+      - "=========================================="
+
+# =============================================================================
+# SECTION 1: Pre-flight Checks
+# =============================================================================
+
+- name: "ZDM Install | Pre-flight | Check if zdmuser exists"
+  ansible.builtin.getent:
+    database: passwd
+    key: zdmuser
+  register: zdmuser_check
+  failed_when: false
+
+- name: "ZDM Install | Pre-flight | Fail if zdmuser doesn't exist"
+  ansible.builtin.fail:
+    msg: "zdmuser does not exist. Please run zdm_user_setup role first."
+  when: zdmuser_check.ansible_facts.getent_passwd.zdmuser is not defined
+
+- name: "ZDM Install | Pre-flight | Ensure {{ zdm_software_dir }} exists"
+  ansible.builtin.file:
+    path: "{{ zdm_software_dir }}"
+    state: directory
+    owner: zdmuser
+    group: zdm
+    mode: "0755"
+
+# =============================================================================
+# SECTION 2: Check for Existing ZDM Software
+# =============================================================================
+
+- name: "ZDM Install | Check | Look for existing ZDM zip files"
+  ansible.builtin.find:
+    paths: "{{ zdm_software_dir }}"
+    patterns: "zdm*.zip,ZDM*.zip"
+    file_type: file
+  register: existing_zdm_files
+
+- name: "ZDM Install | Check | Display existing files"
+  ansible.builtin.debug:
+    msg:
+      - "Found {{ existing_zdm_files.matched }} ZDM file(s) in {{ zdm_software_dir }}"
+      - "{% for file in existing_zdm_files.files %}  - {{ file.path }}{% endfor %}"
+  when: existing_zdm_files.matched > 0
+
+- name: "ZDM Install | Check | Set ZDM file path if exists"
+  ansible.builtin.set_fact:
+    zdm_zip_path: "{{ existing_zdm_files.files[0].path }}"
+    zdm_already_present: true
+  when: existing_zdm_files.matched > 0
+
+# =============================================================================
+# SECTION 3: Download ZDM from Azure Storage Account
+# =============================================================================
+
+- name: "ZDM Install | Azure Storage | Check Azure Storage configuration"
+  ansible.builtin.set_fact:
+    azure_storage_configured: >-
+      {{ (zdm_software_rg | length > 0) and 
+         (zdm_user_assigned_identity | length > 0) and 
+         (zdm_storage_account | length > 0) }}
+  when: existing_zdm_files.matched == 0
+
+- name: "ZDM Install | Azure Storage | Display configuration"
+  ansible.builtin.debug:
+    msg:
+      - "=========================================="
+      - "   Azure Storage Download Configuration"
+      - "=========================================="
+      - "Resource Group:    {{ zdm_software_rg | default('Not configured') }}"
+      - "Managed Identity:  {{ zdm_user_assigned_identity | default('Not configured') }}"
+      - "Storage Account:   {{ zdm_storage_account | default('Not configured') }}"
+      - "Container:         {{ zdm_storage_container | default('Not configured') }}"
+      - "Filename:          {{ zdm_filename }}"
+      - "Status:            {{ 'Configured ✓' if azure_storage_configured | default(false) else 'Not Configured ✗' }}"
+      - "=========================================="
+  when: existing_zdm_files.matched == 0
+
+- name: "ZDM Install | Azure Storage | Fail if not configured"
+  ansible.builtin.fail:
+    msg:
+      - "==================== AZURE STORAGE NOT CONFIGURED ===================="
+      - ""
+      - "ZDM software must be downloaded from Azure Storage Account."
+      - ""
+      - "Please configure the following variables in .env file:"
+      - ""
+      - "  SOFTWARE_RG=your-binary-resource-group"
+      - "  USER_ASSIGNED_IDENTITY=your-managed-identity-name"
+      - "  ZDM_STORAGE_ACCOUNT=yourstorageaccount"
+      - "  ZDM_STORAGE_CONTAINER=software"
+      - "  ZDM_FILENAME=zdm-21.4.zip"
+      - ""
+      - "Ensure the ZDM zip file is uploaded to the storage account container."
+      - ""
+      - "=================================================================="
+  when:
+    - existing_zdm_files.matched == 0
+    - not (azure_storage_configured | default(false))
+
+- name: "ZDM Install | Azure Storage | Download from Azure Storage"
+  when:
+    - existing_zdm_files.matched == 0
+    - azure_storage_configured | default(false)
+  block:
+    - name: "ZDM Install | Azure Storage | Record download start time"
+      ansible.builtin.set_fact:
+        download_start_time: "{{ ansible_date_time.epoch }}"
+
+    - name: "ZDM Install | Azure Storage | Display download information"
+      ansible.builtin.debug:
+        msg:
+          - "=========================================="
+          - "   Starting ZDM Download"
+          - "=========================================="
+          - "Source: {{ zdm_storage_account }}/{{ zdm_storage_container }}/{{ zdm_filename }}"
+          - "Destination: {{ zdm_software_dir }}/{{ zdm_filename }}"
+          - "Managed Identity: {{ zdm_user_assigned_identity }}"
+          - "Start Time: {{ ansible_date_time.iso8601 }}"
+          - "=========================================="
+
+    - name: "ZDM Install | Azure Storage | Download blob from storage account using Managed Identity"
+      ansible.builtin.shell: |
+        # Get access token from Azure Instance Metadata Service using Managed Identity
+        access_token=$(curl -s -H "Metadata:true" \
+          "http://169.254.169.254/metadata/identity/oauth2/token?api-version=2018-02-01&resource=https%3A%2F%2Fstorage.azure.com%2F&msi_res_id={{ vm_user_assigned_identity_id }}" \
+          | jq -r '.access_token')
+        
+        # Download blob using the access token
+        curl -f -H "x-ms-version: 2021-08-06" \
+          -H "Authorization: Bearer $access_token" \
+          "https://{{ zdm_storage_account }}.blob.core.windows.net/{{ zdm_storage_container }}/{{ zdm_filename }}" \
+          -o "{{ zdm_software_dir }}/{{ zdm_filename }}"
+      register: azure_download
+      changed_when: true
+      failed_when: azure_download.rc != 0
+
+    - name: "ZDM Install | Azure Storage | Set correct ownership"
+      ansible.builtin.file:
+        path: "{{ zdm_software_dir }}/{{ zdm_filename }}"
+        owner: zdmuser
+        group: zdm
+        mode: "0644"
+
+    - name: "ZDM Install | Azure Storage | Record download end time"
+      ansible.builtin.set_fact:
+        download_end_time: "{{ ansible_date_time.epoch }}"
+        download_duration: "{{ (ansible_date_time.epoch | int) - (download_start_time | int) }}"
+
+    - name: "ZDM Install | Azure Storage | Get downloaded file size"
+      ansible.builtin.stat:
+        path: "{{ zdm_software_dir }}/{{ zdm_filename }}"
+      register: downloaded_file
+
+    - name: "ZDM Install | Azure Storage | Display download summary"
+      ansible.builtin.debug:
+        msg:
+          - "=========================================="
+          - "   ✓ ZDM Download Successful"
+          - "=========================================="
+          - "File:          {{ zdm_filename }}"
+          - "Size:          {{ (downloaded_file.stat.size / 1024 / 1024) | round(2) }} MB"
+          - "Location:      {{ zdm_software_dir }}/{{ zdm_filename }}"
+          - "Duration:      {{ download_duration }} seconds"
+          - "Method:        Azure Storage (Managed Identity)"
+          - "=========================================="
+
+    - name: "ZDM Install | Azure Storage | Set ZDM path"
+      ansible.builtin.set_fact:
+        zdm_zip_path: "{{ zdm_software_dir }}/{{ zdm_filename }}"
+        zdm_download_method: "azure-storage"
+
+# =============================================================================
+# SECTION 4: Validation - Ensure ZDM File is Available
+# =============================================================================
+# =============================================================================
+# SECTION 4: Validation - Ensure ZDM File is Available
+# =============================================================================
+
+- name: "ZDM Install | Validate | Verify ZDM file exists and is readable"
+  ansible.builtin.stat:
+    path: "{{ zdm_zip_path }}"
+  register: zdm_file_stat
+  when: zdm_zip_path is defined
+
+- name: "ZDM Install | Validate | Display ZDM file info"
+  ansible.builtin.debug:
+    msg:
+      - "=========================================="
+      - "   ✓ ZDM Software Validated"
+      - "=========================================="
+      - "Path:          {{ zdm_zip_path }}"
+      - "Size:          {{ (zdm_file_stat.stat.size / 1024 / 1024) | round(2) }} MB"
+      - "Method:        {{ zdm_download_method | default('pre-existing') }}"
+      - "=========================================="
+  when: zdm_zip_path is defined
+
+# =============================================================================
+# SECTION 5: Extract ZDM Software
+# =============================================================================
+
+- name: "ZDM Install | Extract | Create temporary extraction directory"
+  ansible.builtin.file:
+    path: "{{ zdm_base_dir }}/temp/zdm_extract"
+    state: directory
+    owner: zdmuser
+    group: zdm
+    mode: "0755"
+
+- name: "ZDM Install | Extract | Unzip ZDM software"
+  ansible.builtin.unarchive:
+    src: "{{ zdm_zip_path }}"
+    dest: "{{ zdm_base_dir }}/temp/zdm_extract"
+    remote_src: yes
+    owner: zdmuser
+    group: zdm
+    creates: "{{ zdm_base_dir }}/temp/zdm_extract/zdminstall.sh"
+  register: zdm_extract
+
+- name: "ZDM Install | Extract | Find zdm_home.zip inside extracted files"
+  ansible.builtin.find:
+    paths: "{{ zdm_base_dir }}/temp/zdm_extract"
+    patterns: "zdm_home.zip"
+    file_type: file
+    recurse: yes
+  register: zdm_home_zip_search
+
+- name: "ZDM Install | Extract | Display zdm_home.zip location"
+  ansible.builtin.debug:
+    msg: "Found zdm_home.zip: {{ zdm_home_zip_search.files[0].path if zdm_home_zip_search.matched > 0 else 'Not found' }}"
+
+- name: "ZDM Install | Extract | Set zdm_home.zip path"
+  ansible.builtin.set_fact:
+    zdm_home_zip_path: "{{ zdm_home_zip_search.files[0].path }}"
+  when: zdm_home_zip_search.matched > 0
+
+- name: "ZDM Install | Extract | Find installation script"
+  ansible.builtin.find:
+    paths: "{{ zdm_base_dir }}/temp/zdm_extract"
+    patterns: "zdminstall.sh,install.sh"
+    file_type: file
+    recurse: yes
+  register: install_script_search
+
+- name: "ZDM Install | Extract | Set installation script path"
+  ansible.builtin.set_fact:
+    zdm_install_script: "{{ install_script_search.files[0].path }}"
+  when: install_script_search.matched > 0
+
+- name: "ZDM Install | Extract | Fail if install script not found"
+  ansible.builtin.fail:
+    msg: "ZDM installation script not found in extracted files"
+  when: install_script_search.matched == 0
+
+# =============================================================================
+# SECTION 7: Install ZDM Software
+# =============================================================================
+
+- name: "ZDM Install | Install | Check if ZDM is already installed"
+  ansible.builtin.stat:
+    path: "{{ zdm_home }}/bin/zdmcli"
+  register: zdm_cli_exists
+
+- name: "ZDM Install | Install | Clean zdmhome if installation incomplete"
+  when: not zdm_cli_exists.stat.exists
+  block:
+    - name: "ZDM Install | Install | Check if zdmhome directory exists"
+      ansible.builtin.stat:
+        path: "{{ zdm_home }}"
+      register: zdmhome_dir
+
+    - name: "ZDM Install | Install | Clean incomplete installation"
+      ansible.builtin.shell: |
+        if [ -d "{{ zdm_home }}" ] && [ "$(ls -A {{ zdm_home }})" ]; then
+          echo "Cleaning incomplete ZDM installation from {{ zdm_home }}"
+          rm -rf {{ zdm_home }}/*
+          echo "Directory cleaned"
+        else
+          echo "Directory is already empty or doesn't exist"
+        fi
+      register: cleanup_result
+      changed_when: "'Directory cleaned' in cleanup_result.stdout"
+
+    - name: "ZDM Install | Install | Display cleanup result"
+      ansible.builtin.debug:
+        msg: "{{ cleanup_result.stdout_lines }}"
+      when: cleanup_result.stdout_lines is defined
+
+- name: "ZDM Install | Install | Run ZDM installation"
+  when: not zdm_cli_exists.stat.exists
+  block:
+    - name: "ZDM Install | Install | Get installer help (for debugging)"
+      become: yes
+      become_user: zdmuser
+      ansible.builtin.shell: |
+        {{ zdm_install_script }} help
+      args:
+        executable: /bin/bash
+      register: zdm_installer_help
+      failed_when: false
+      changed_when: false
+
+    - name: "ZDM Install | Install | Display installer syntax"
+      ansible.builtin.debug:
+        msg: "{{ zdm_installer_help.stdout_lines }}"
+
+    - name: "ZDM Install | Install | Verify zdm_home.zip exists in extracted location"
+      ansible.builtin.stat:
+        path: "{{ zdm_base_dir }}/temp/zdm_extract/zdm21.5.2/zdm_home.zip"
+      register: internal_zip_check
+
+    - name: "ZDM Install | Install | Display internal ZIP status"
+      ansible.builtin.debug:
+        msg:
+          - "zdm_home.zip found: {{ internal_zip_check.stat.exists }}"
+          - "Path: {{ zdm_base_dir }}/temp/zdm_extract/zdm21.5.2/zdm_home.zip"
+          - "Size: {{ (internal_zip_check.stat.size / 1024 / 1024) | round(2) if internal_zip_check.stat.exists else 'N/A' }} MB"
+
+    - name: "ZDM Install | Install | Verify ZIP file integrity"
+      ansible.builtin.shell: |
+        unzip -t {{ zdm_zip_path }} | tail -5
+      register: zip_test
+      changed_when: false
+      failed_when: false
+
+    - name: "ZDM Install | Install | Display ZIP validation"
+      ansible.builtin.debug:
+        msg:
+          - "ZIP file validation:"
+          - "{{ zip_test.stdout_lines }}"
+
+    - name: "ZDM Install | Install | Execute ZDM installation as zdmuser"
+      become: yes
+      become_user: zdmuser
+      ansible.builtin.shell: |
+        {{ zdm_install_script }} setup \
+          oraclehome={{ zdm_home }} \
+          oraclebase={{ zdm_base }} \
+          ziploc={{ zdm_home_zip_path }} \
+          -zdm
+      args:
+        executable: /bin/bash
+        creates: "{{ zdm_home }}/bin/zdmcli"
+      register: zdm_installation
+      environment:
+        ZDM_HOME: "{{ zdm_home }}"
+        ORACLE_BASE: "{{ zdm_base }}"
+      failed_when: false
+
+    - name: "ZDM Install | Install | Check installation log if failed"
+      when: zdm_installation.rc != 0
+      block:
+        - name: "ZDM Install | Install | Find installation logs"
+          ansible.builtin.find:
+            paths: "{{ zdm_base }}/crsdata"
+            patterns: "runInstaller*.out,zdminstall*.log"
+            recurse: yes
+          register: install_logs
+
+        - name: "ZDM Install | Install | Display log locations"
+          ansible.builtin.debug:
+            msg: "Found {{ install_logs.matched }} log files"
+
+        - name: "ZDM Install | Install | Read installation log"
+          ansible.builtin.shell: |
+            if [ -f "{{ zdm_base }}/crsdata/{{ ansible_hostname }}/rhp/logs/runInstaller_*.out" ]; then
+              tail -50 {{ zdm_base }}/crsdata/{{ ansible_hostname }}/rhp/logs/runInstaller_*.out
+            else
+              echo "Log file not found"
+            fi
+          register: install_log_content
+          changed_when: false
+
+        - name: "ZDM Install | Install | Display installation log"
+          ansible.builtin.debug:
+            msg:
+              - "=== Installation Log (last 50 lines) ==="
+              - "{{ install_log_content.stdout_lines }}"
+
+        - name: "ZDM Install | Install | Check zdmhome structure"
+          ansible.builtin.shell: |
+            if [ -d "{{ zdm_home }}" ]; then
+              echo "ZDM Home exists"
+              ls -la {{ zdm_home }}/ | head -20
+              if [ -d "{{ zdm_home }}/oui" ]; then
+                echo "=== OUI directory exists ==="
+                ls -la {{ zdm_home }}/oui/
+                if [ -d "{{ zdm_home }}/oui/bin" ]; then
+                  echo "=== OUI bin directory exists ==="
+                  ls -la {{ zdm_home }}/oui/bin/ | head -10
+                else
+                  echo "ERROR: {{ zdm_home }}/oui/bin does not exist"
+                fi
+              else
+                echo "ERROR: {{ zdm_home }}/oui does not exist"
+              fi
+            else
+              echo "ERROR: {{ zdm_home }} does not exist"
+            fi
+          register: zdm_structure
+          changed_when: false
+
+        - name: "ZDM Install | Install | Display zdmhome structure"
+          ansible.builtin.debug:
+            msg:
+              - "=== ZDM Home Directory Structure ==="
+              - "{{ zdm_structure.stdout_lines }}"
+
+        - name: "ZDM Install | Install | Fail with detailed error"
+          ansible.builtin.fail:
+            msg:
+              - "=================================="
+              - "ZDM Installation Failed"
+              - "=================================="
+              - "Return code: {{ zdm_installation.rc }}"
+              - "Error: {{ zdm_installation.stderr }}"
+              - "Check the logs above for details"
+              - "Log location: {{ zdm_base }}/crsdata/{{ ansible_hostname }}/rhp/logs/"
+              - "=================================="
+
+    - name: "ZDM Install | Install | Display installation output"
+      ansible.builtin.debug:
+        msg: "{{ zdm_installation.stdout_lines }}"
+      when: zdm_installation.stdout_lines is defined
+
+- name: "ZDM Install | Install | Skip installation (already installed)"
+  ansible.builtin.debug:
+    msg: "✓ ZDM already installed at {{ zdm_home }}"
+  when: zdm_cli_exists.stat.exists
+
+# =============================================================================
+# SECTION 8: Post-Installation Configuration
+# =============================================================================
+
+- name: "ZDM Install | Config | Configure log directory permissions for group access"
+  ansible.builtin.file:
+    path: "{{ item }}"
+    state: directory
+    mode: "0755"
+    recurse: yes
+  loop:
+    - "{{ zdm_base }}/crsdata"
+    - "{{ zdm_home }}"
+  ignore_errors: yes
+  when: zdm_installation.rc == 0 or zdm_cli_exists.stat.exists
+
+- name: "ZDM Install | Config | Set group permissions on ZDM directories"
+  ansible.builtin.shell: |
+    find {{ zdm_base }}/crsdata -type d -exec chmod g+rx {} \; 2>/dev/null || true
+    find {{ zdm_base }}/crsdata -type f -exec chmod g+r {} \; 2>/dev/null || true
+    find {{ zdm_home }} -type d -exec chmod g+rx {} \; 2>/dev/null || true
+    find {{ zdm_home }} -type f -exec chmod g+r {} \; 2>/dev/null || true
+  changed_when: false
+  ignore_errors: yes
+  when: zdm_installation.rc == 0 or zdm_cli_exists.stat.exists
+
+- name: "ZDM Install | Config | Set ZDM environment variables for zdmuser"
+  ansible.builtin.blockinfile:
+    path: /home/zdmuser/.bash_profile
+    marker: "# {mark} ANSIBLE MANAGED - ZDM ENVIRONMENT"
+    block: |
+      # Oracle ZDM Environment
+      export ZDM_HOME={{ zdm_home }}
+      export ORACLE_BASE={{ zdm_base }}
+      export PATH=$ZDM_HOME/bin:$PATH
+    owner: zdmuser
+    group: zdm
+    mode: "0644"
+    create: yes
+
+- name: "ZDM Install | Config | Verify ZDM CLI is executable"
+  ansible.builtin.file:
+    path: "{{ zdm_home }}/bin/zdmcli"
+    mode: "0755"
+    owner: zdmuser
+    group: zdm
+
+# =============================================================================
+# SECTION 9: Start ZDM Service
+# =============================================================================
+
+- name: "ZDM Install | Service | Check if ZDM service is running"
+  become: yes
+  become_user: zdmuser
+  ansible.builtin.shell: |
+    export ZDM_HOME={{ zdm_home }}
+    $ZDM_HOME/bin/zdmservice status
+  args:
+    executable: /bin/bash
+  register: zdm_service_status
+  failed_when: false
+  changed_when: false
+  environment:
+    ZDM_HOME: "{{ zdm_home }}"
+
+- name: "ZDM Install | Service | Start ZDM service if not running"
+  become: yes
+  become_user: zdmuser
+  ansible.builtin.shell: |
+    export ZDM_HOME={{ zdm_home }}
+    export ORACLE_BASE={{ zdm_base }}
+    $ZDM_HOME/bin/zdmservice start
+  args:
+    executable: /bin/bash
+  environment:
+    ZDM_HOME: "{{ zdm_home }}"
+    ORACLE_BASE: "{{ zdm_base }}"
+  when: "'Running: true' not in zdm_service_status.stdout"
+  register: zdm_service_start
+
+- name: "ZDM Install | Service | Display service start result"
+  ansible.builtin.debug:
+    msg: "{{ zdm_service_start.stdout_lines }}"
+  when:
+    - zdm_service_start is defined
+    - zdm_service_start.stdout_lines is defined
+
+# =============================================================================
+# SECTION 10: Validation
+# =============================================================================
+
+- name: "ZDM Install | Validate | Query ZDM version"
+  become: yes
+  become_user: zdmuser
+  ansible.builtin.shell: |
+    export ZDM_HOME={{ zdm_home }}
+    $ZDM_HOME/bin/zdmcli query image
+  args:
+    executable: /bin/bash
+  environment:
+    ZDM_HOME: "{{ zdm_home }}"
+  register: zdm_version_check
+  failed_when: false
+  changed_when: false
+
+- name: "ZDM Install | Validate | Display ZDM version"
+  ansible.builtin.debug:
+    msg:
+      - "=========================================="
+      - "✓ ZDM Installation Complete!"
+      - "=========================================="
+      - "{{ zdm_version_check.stdout_lines }}"
+      - "=========================================="
+  when: zdm_version_check.rc == 0
+
+- name: "ZDM Install | Validate | Ensure logs directory exists"
+  ansible.builtin.file:
+    path: "{{ zdm_base_dir }}/logs"
+    state: directory
+    owner: zdmuser
+    group: zdm
+    mode: "0755"
+
+- name: "ZDM Install | Validate | Create installation summary"
+  ansible.builtin.copy:
+    dest: "{{ zdm_base_dir }}/logs/zdm_installation_summary.txt"
+    owner: zdmuser
+    group: zdm
+    mode: "0644"
+    content: |
+      ZDM Installation Summary
+      ========================
+      Date: {{ ansible_date_time.iso8601 }}
+      Hostname: {{ ansible_hostname }}
+      
+      Installation Details:
+      - ZDM Home: {{ zdm_home }}
+      - ZDM Base: {{ zdm_base }}
+      - ZDM Version: {{ zdm_version }}
+      - Source File: {{ zdm_zip_path }}
+      - Download Method: {{ zdm_download_method | default('pre-existing') }}
+      
+      Service Status:
+      {{ zdm_service_status.stdout }}
+      
+      Next Steps (Section 4.2+):
+      1. Configure SSH keys in RSA format
+      2. Prepare source database host
+      3. Prepare target database host
+      4. Create migration response file
+      
+      Documentation: {{ zdm_base_dir }}/scripts/check_zdm_env.sh
+
+# =============================================================================
+# SECTION 11: Cleanup
+# =============================================================================
+
+- name: "ZDM Install | Cleanup | Remove extraction directory"
+  ansible.builtin.file:
+    path: "{{ zdm_base_dir }}/temp/zdm_extract"
+    state: absent
+  when: zdm_cleanup_temp | default(true)
+
+- name: "ZDM Install | Complete | Display final message"
+  ansible.builtin.debug:
+    msg:
+      - "=========================================="
+      - "   ✓ ZDM INSTALLATION COMPLETED"
+      - "=========================================="
+      - "ZDM CLI: {{ zdm_home }}/bin/zdmcli"
+      - "Service: Running"
+      - "Logs: {{ zdm_base_dir }}/logs/"
+      - "Summary: {{ zdm_base_dir }}/logs/zdm_installation_summary.txt"
+      - ""
+      - "Test with: sudo su - zdmuser -c 'zdmcli query image'"
+      - "=========================================="
