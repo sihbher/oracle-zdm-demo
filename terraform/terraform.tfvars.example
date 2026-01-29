@@ -50,5 +50,9 @@ os_disk_size_gb    = 64
 data_disk_type     = "Premium_LRS"
 data_disk_size_gb  = 128  # For ZDM software, logs, and temp files
 
+# Availability Zone (optional)
+# Specify zone 1, 2, or 3, or leave commented for random selection
+# availability_zone = 1
+
 # ZDM Setup
 enable_auto_setup = true  # Automatically configure disk on first boot

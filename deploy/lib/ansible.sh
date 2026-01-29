@@ -455,13 +455,13 @@ show_deployment_summary() {
     elif [[ "$mode" == "fresh" ]] || [[ "$mode" == "ansible-only" ]]; then
         # Partial success - Prerequisites done but ZDM not installed
         echo -e "${GREEN}┏━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┓${NC}"
-        echo -e "${GREEN}┃${NC}   ${BLUE}🎉${NC}  ${YELLOW}ZDM HOST CONFIGURED!${NC}  ${BLUE}🎉${NC}                                        ${GREEN}┃${NC}"
+        echo -e "${GREEN}┃${NC}   ${BLUE}🎉${NC}  ${YELLOW}ZDM HOST CONFIGURED!${NC}  ${BLUE}🎉${NC}                                                ${GREEN}┃${NC}"
         echo -e "${GREEN}┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛${NC}"
         echo
         print_success "============================================================"
         print_success "ZDM Service Host configured successfully!"
         print_success "Completed: User setup, OS config, Network, System, ZDM install, SSH keys"
-        print_success "Runbook Sections 3.1, 3.2, 4.1, and 4.2 completed!"
+        print_success "You can use the script /utils/check-zdm-software.sh to test the status of ZDM service"
         print_success "============================================================"
     else
         # Terraform only
