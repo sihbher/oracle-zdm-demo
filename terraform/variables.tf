@@ -98,6 +98,21 @@ variable "ssh_private_key_file" {
 }
 
 # ----------------------------------------------------------------------------
+# Operating System Configuration
+# ----------------------------------------------------------------------------
+
+variable "os_type" {
+  description = "Operating system type for the virtual machine"
+  type        = string
+  default     = "Linux"
+
+  validation {
+    condition     = contains(["Linux"], var.os_type)
+    error_message = "OS type must be 'Linux'."
+  }
+}
+
+# ----------------------------------------------------------------------------
 # Managed Identity for Binary Downloads
 # ----------------------------------------------------------------------------
 
@@ -174,6 +189,13 @@ variable "data_disk_size_gb" {
   type        = number
   default     = 256
 }
+
+variable "encryption_at_host_enabled" {
+  type        = bool
+  default     = false
+  description = "(Optional) Should all of the disks (including the temp disk) attached to this Virtual Machine be encrypted by enabling Encryption at Host?. Make sure your subscription supports this feature before turn it on"
+}
+
 
 # ----------------------------------------------------------------------------
 # ZDM Setup Variables
@@ -266,5 +288,20 @@ variable "auto_shutdown_notification_minutes" {
   validation {
     condition     = var.auto_shutdown_notification_minutes >= 15 && var.auto_shutdown_notification_minutes <= 120
     error_message = "Notification time must be between 15 and 120 minutes."
+  }
+}
+
+# ----------------------------------------------------------------------------
+# Availability Zone Variables
+# ----------------------------------------------------------------------------
+
+variable "availability_zone" {
+  description = "Availability zone for the VM (1, 2, or 3). If null, a random zone will be selected."
+  type        = number
+  default     = null
+
+  validation {
+    condition     = var.availability_zone == null || (var.availability_zone >= 1 && var.availability_zone <= 3)
+    error_message = "Availability zone must be 1, 2, or 3, or null for random selection."
   }
 }

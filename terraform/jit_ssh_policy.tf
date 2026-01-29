@@ -3,6 +3,7 @@
 # ============================================================================
 # Creates JIT network access policy for secure SSH access to ZDM VM
 # Policy defines the rules; access requests are made via Azure Security API
+# Uses module.vm output for correct resource references
 # ============================================================================
 
 # Get current subscription details
@@ -21,7 +22,7 @@ resource "azapi_resource" "jit_ssh_policy" {
     kind = "Basic"
     properties = {
       virtualMachines = [{
-        id = "/subscriptions/${data.azurerm_client_config.current.subscription_id}/resourceGroups/${data.azurerm_resource_group.zdm.name}/providers/Microsoft.Compute/virtualMachines/${azurerm_linux_virtual_machine.zdm.name}"
+        id = module.vm.resource_id
         ports = [
           for port in var.jit_allowed_ports : {
             number                     = port.number
@@ -37,6 +38,6 @@ resource "azapi_resource" "jit_ssh_policy" {
   tags = local.common_tags
 
   depends_on = [
-    azurerm_linux_virtual_machine.zdm
+    module.vm
   ]
 }

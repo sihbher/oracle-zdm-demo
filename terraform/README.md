@@ -1,197 +1,410 @@
 # Oracle ZDM Service Host - Terraform Deployment
 
-Este deployment usa una arquitectura modular con archivos separados para cada tipo de recurso, siguiendo las mejores prácticas de Azure y Terraform.
+This deployment uses Azure Verified Modules (AVM) with a modular architecture following Azure and Terraform best practices.
 
-## Estructura de Archivos
+## Architecture Overview
+
+This deployment leverages **Azure Verified Modules (AVM)** - Microsoft-tested and maintained Terraform modules that ensure:
+- ✅ Security best practices built-in
+- ✅ Compliance with Cloud Adoption Framework
+- ✅ Consistent interfaces and patterns
+- ✅ Regular updates and security patches
+- ✅ Comprehensive documentation
+
+See [AVM_MODULES.md](AVM_MODULES.md) for detailed module version tracking and implementation details.
+
+## File Structure
 
 ```
 terraform/
-├── versions.tf          # Configuración de Terraform y providers
-├── data.tf              # Data sources para recursos existentes (RG, VNet)
-├── main.tf              # Configuración principal y locals
-├── variables.tf         # Definiciones de variables
-├── subnet.tf            # Subnet para ZDM VM
-├── nsg.tf               # Network Security Group y reglas
-├── public-ip.tf         # Public IP address
-├── vm.tf                # VM, NIC, y data disk
-├── vm-extension.tf      # VM Extension para setup inicial
-├── outputs.tf           # Outputs del deployment
-├── terraform.tfvars.example  # Ejemplo de valores para variables
-└── scripts/
-    └── zdm-setup.sh     # Script de configuración inicial
+├── providers.tf         # Terraform and provider configuration
+├── data.tf              # Data sources for existing resources (RG, VNet, Subnets)
+├── main.tf              # Main configuration and random zone selection
+├── locals.tf            # Local values (tags, subnet calculation)
+├── variables.tf         # Variable definitions
+├── subnet.tf            # Subnet for ZDM VM
+├── nsg.tf               # Network Security Group (AVM module)
+├── public-ip.tf         # Public IP address (AVM module)
+├── vm.tf                # Virtual Machine (AVM module)
+├── jit_ssh_policy.tf    # Just-In-Time SSH access policy
+├── outputs.tf           # Deployment outputs
+├── terraform.tfvars.example  # Example variable values
+├── AVM_MODULES.md       # AVM module version tracking
+└── QUICKSTART.md        # Quick start deployment guide
 ```
 
-## Enfoque de Deployment
+## Deployment Approach
 
-### Deployment Incremental
+### Incremental Deployment
 
-Este código asume que **ya existen** los siguientes recursos:
-- **Resource Group**: Donde se desplegarán todos los recursos
-- **Virtual Network**: Red virtual que contendrá la subnet de ZDM
+This code assumes the following resources **already exist**:
+- **Resource Group**: Where all resources will be deployed
+- **Virtual Network**: Virtual network that will contain the ZDM subnet
 
-### Recursos que se Crean
+### Resources Created
 
 1. **Subnet** (`subnet.tf`)
-   - Subnet dedicada para la VM de ZDM
-   - Se crea dentro de la VNet existente
+   - Dedicated subnet for ZDM VM
+   - Created within existing VNet
+   - Configurable address prefix
 
-2. **Network Security Group** (`nsg.tf`)
-   - NSG con reglas de seguridad
-   - Permite SSH desde IPs autorizadas
-   - Permite puertos Oracle para Data Guard (1521, 1522)
-   - Permite todo el tráfico outbound
+2. **Network Security Group** (`nsg.tf`) - **AVM Module**
+   - Module: `Azure/avm-res-network-networksecuritygroup/azurerm` v0.5.1
+   - Security rules with explicit names:
+     - **AllowSSH** (Priority 100): SSH access from authorized IPs
+     - **AllowOracleInbound** (Priority 110): Oracle DB ports 1521-1522 from VNet
+     - **AllowOutbound** (Priority 100): All outbound traffic
+   - Associated with VM primary network interface
 
-3. **Public IP** (`public-ip.tf`)
-   - IP pública estática para acceso SSH
-   - SKU Standard
+3. **Public IP** (`public-ip.tf`) - **AVM Module**
+   - Module: `Azure/avm-res-network-publicipaddress/azurerm` ~> 0.4
+   - Static allocation, Standard SKU
+   - Used for SSH access
+   - Deployed in availability zones
 
-4. **Virtual Machine** (`vm.tf`)
-   - Oracle Linux 8 VM
-   - Network Interface con IP privada y pública
-   - OS Disk (Premium SSD)
-   - Data Disk para software ZDM (128 GB)
-   - Configuración SSH key only
+4. **Virtual Machine** (`vm.tf`) - **AVM Module**
+   - Module: `Azure/avm-res-compute-virtualmachine/azurerm` v0.20.0
+   - **OS**: Oracle Linux 8 (configurable via `os_type` variable)
+   - **VM Size**: Configured via `sku_size` parameter
+   - **Network**: Primary NIC with dynamic private IP and public IP
+   - **Storage**:
+     - OS Disk: Premium SSD with ReadWrite caching
+     - Data Disk: 128 GB Premium SSD (via `data_disk_managed_disks`)
+   - **Authentication**: SSH key-based (via `account_credentials`)
+   - **Managed Identities**:
+     - System-assigned identity (always enabled)
+     - User-assigned identity (optional, for Azure Storage access)
+   - **Availability**: Random zone selection (1-3) or user-specified
+   - **Auto-Shutdown**: Configurable schedule with email notifications
 
-5. **VM Extension** (`vm-extension.tf`)
-   - Custom Script Extension
-   - Formatea y monta el data disk en `/u01`
-   - Crea estructura de directorios para ZDM
+5. **JIT Access Policy** (`jit_ssh_policy.tf`)
+   - Just-In-Time VM access for SSH (port 22)
+   - Configurable duration (default: 3 hours)
+   - Uses Azure Security Center / Defender for Cloud
+   - Enhances security by limiting SSH access window
 
-## Uso
+## Usage
 
-### Pre-requisitos
+### Prerequisites
 
-1. **Recursos Existentes**:
+1. **Existing Resources**:
    ```bash
-   # Resource Group debe existir
+   # Resource Group must exist
    az group show --name <resource-group-name>
    
-   # VNet debe existir
+   # VNet must exist
    az network vnet show --resource-group <rg-name> --name <vnet-name>
    ```
 
 2. **SSH Key**:
    ```bash
-   # Generar SSH key si no existe
+   # Generate SSH key if it doesn't exist
    ssh-keygen -t rsa -b 4096 -f ~/.ssh/id_rsa
    ```
 
-### Deployment
+3. **Terraform Version**:
+   - Terraform >= 1.10.0
+   - Azure Provider (azurerm) ~> 4.0
+   - Azure API Provider (azapi) ~> 2.0
+   - Random Provider ~> 3.0
+   - Curl Provider ~> 1.0
 
-1. **Inicializar Terraform**:
+### Deployment Steps
+
+1. **Initialize Terraform**:
    ```bash
    terraform init
    ```
 
-2. **Crear archivo de variables** (basado en `terraform.tfvars.example`):
+2. **Create variables file** (based on `terraform.tfvars.example`):
    ```bash
    cp terraform.tfvars.example terraform.tfvars
-   # Editar terraform.tfvars con tus valores
+   # Edit terraform.tfvars with your values
    ```
 
-3. **Plan**:
+3. **Review the Plan**:
    ```bash
    terraform plan
    ```
 
-4. **Apply**:
+4. **Apply the Configuration**:
    ```bash
    terraform apply
    ```
 
-### Variables Importantes
+### Important Variables
 
-| Variable | Descripción | Default |
+| Variable | Description | Default |
 |----------|-------------|---------|
-| `resource_group_name` | Nombre del RG existente | `rg-zdm-service-host` |
-| `vnet_name` | Nombre de la VNet existente | `vnet-zdm` |
-| `subnet_address_prefix` | Rango IP para la subnet | `10.2.1.0/24` |
-| `vm_size` | Tamaño de la VM | `Standard_D4s_v3` |
-| `admin_username` | Usuario administrador | `zdmadmin` |
-| `ssh_public_key_path` | Ruta a SSH public key | `~/.ssh/id_rsa.pub` |
-| `allowed_ssh_sources` | IPs permitidas para SSH | `["0.0.0.0/0"]` |
+| `resource_group_name` | Existing Resource Group name | `rg-zdm-service-host` |
+| `vnet_name` | Existing VNet name | `vnet-zdm` |
+| `subnet_address_prefix` | IP range for subnet | `10.2.1.0/24` |
+| `vm_size` | VM size (SKU) | `Standard_D4s_v3` |
+| `os_type` | Operating system type | `Linux` |
+| `admin_username` | Administrator username | `zdmadmin` |
+| `ssh_public_key` | SSH public key content | `""` (uses key file) |
+| `ssh_private_key_file` | Path to SSH private key | `~/.ssh/id_rsa` |
+| `allowed_ssh_sources` | IPs allowed for SSH | `["0.0.0.0/0"]` |
+| `availability_zone` | Availability zone (1-3) | `null` (random) |
+| `enable_auto_shutdown` | Enable VM auto-shutdown | `true` |
+| `auto_shutdown_time` | Auto-shutdown time (HHMM) | `2200` |
+| `jit_enabled` | Enable JIT access | `true` |
+
+### AVM Module Configuration
+
+The deployment uses Azure Verified Modules with specific configurations:
+
+- **NSG Module**: Each security rule requires explicit `name` attribute
+- **VM Module**: 
+  - Uses `sku_size` parameter (not `vm_size`)
+  - Data disks via `data_disk_managed_disks` 
+  - Network subnet via `private_ip_subnet_resource_id`
+  - SSH keys as list in `account_credentials`
+  - Managed identities via `managed_identities` object
+
+See [AVM_MODULES.md](AVM_MODULES.md) for complete module documentation.
 
 ## Post-Deployment
 
-Después del deployment exitoso:
+After successful deployment:
 
-1. **Conectar a la VM**:
+1. **Review Next Steps Output**:
    ```bash
-   # Obtengo la IP pública
+   # View post-deployment instructions
+   terraform output next_steps
+   ```
+
+2. **Connect to VM**:
+   ```bash
+   # Get the connection command
    terraform output ssh_connection_command
    
-   # O manualmente
+   # Or connect manually
    ssh zdmadmin@<public-ip>
    ```
 
-2. **Verificar montaje del data disk**:
+3. **Verify Configuration**:
    ```bash
-   df -h | grep /u01
-   ls -la /u01/
+   # Check availability zone
+   terraform output availability_zone
+   
+   # Check auto-shutdown schedule
+   terraform output auto_shutdown_time
+   
+   # Verify JIT access status
+   terraform output jit_enabled
    ```
 
-3. **Descargar software ZDM**:
-   - Ir a: https://www.oracle.com/database/technologies/rac/zdm-downloads.html
-   - Descargar la versión más reciente
-   - Subir a `/u01/software/` en la VM
+4. **Download ZDM Software**:
+   - Go to: https://www.oracle.com/database/technologies/rac/zdm-downloads.html
+   - Download the latest version
+   - Upload to the VM (location will be configured based on deployment)
 
-4. **Instalar ZDM**:
+5. **Install ZDM**:
    ```bash
-   cd /u01/software
-   unzip zdm21.*.zip -d /u01/zdm
-   cd /u01/zdm
-   ./zdminstall.sh setup oraclehome=/u01/zdm/base
+   # Follow Oracle's installation guide
+   # Installation paths and steps provided in next_steps output
    ```
 
-## Seguridad
+## Security Considerations
 
-### Para Desarrollo
-- SSH permitido desde cualquier IP (`0.0.0.0/0`)
-- Public IP para fácil acceso
+### Development Environment
+- SSH allowed from any IP (`0.0.0.0/0`)
+- Public IP for easy access
+- Auto-shutdown enabled to save costs
 
-### Para Producción (Recomendaciones)
-1. Cambiar `allowed_ssh_sources` a IPs específicas
-2. Considerar usar Azure Bastion en lugar de Public IP
-3. Habilitar JIT (Just-In-Time) VM access
-4. Habilitar Azure Disk Encryption
-5. Usar Azure Key Vault para secretos
+### Production Recommendations
+1. **Network Security**:
+   - Change `allowed_ssh_sources` to specific IPs or ranges
+   - Consider using Azure Bastion instead of Public IP
+   - Enable Network Watcher for monitoring
+
+2. **Access Control**:
+   - Enable JIT (Just-In-Time) VM access (included in deployment)
+   - Use Azure AD integration for authentication
+   - Implement MFA for SSH access
+
+3. **Data Protection**:
+   - Enable Azure Disk Encryption
+   - Use Azure Backup for VM backups
+   - Configure retention policies
+
+4. **Secrets Management**:
+   - Use Azure Key Vault for secrets
+   - Store SSH keys in Key Vault
+   - Rotate credentials regularly
+
+5. **Compliance**:
+   - Enable Azure Policy for governance
+   - Configure diagnostic settings
+   - Use Log Analytics for centralized logging
+
+## Outputs
+
+After deployment, the following outputs are available:
+
+| Output | Description |
+|--------|-------------|
+| `vm_name` | Name of the ZDM VM |
+| `vm_public_ip` | Public IP address |
+| `admin_username` | Admin username for SSH |
+| `zdm_vm_id` | Azure resource ID of the VM |
+| `zdm_vm_name` | VM name (deprecated, use vm_name) |
+| `zdm_vm_private_ip` | Private IP address |
+| `zdm_vm_public_ip` | Public IP (deprecated, use vm_public_ip) |
+| `ssh_connection_command` | SSH connection command |
+| `jit_policy_name` | JIT access policy name (if enabled) |
+| `jit_policy_id` | JIT access policy ID (if enabled) |
+| `jit_enabled` | Whether JIT access is enabled |
+| `jit_max_duration_hours` | Maximum JIT access duration |
+| `resource_group_name` | Resource group name |
+| `vnet_id` | Virtual network resource ID |
+| `subnet_id` | Subnet resource ID |
+| `auto_shutdown_enabled` | Whether auto-shutdown is enabled |
+| `auto_shutdown_time` | Scheduled shutdown time with timezone |
+| `availability_zone` | Availability zone where VM is deployed |
+| `next_steps` | Post-deployment instructions |
 
 ## Troubleshooting
 
-### VM Extension falla
+### VM Extension Failures
 ```bash
-# Ver logs de la extensión
+# View extension logs
 ssh zdmadmin@<ip>
 sudo cat /var/log/zdm-setup.log
 ```
 
-### Data disk no está montado
+### Data Disk Not Mounted
 ```bash
-# Verificar el disco
+# Verify the disk
 lsblk
 
-# Montar manualmente si es necesario
+# Mount manually if needed
 sudo mount /dev/sdc1 /u01
 ```
 
 ### Terraform Errors
 
-- **"Resource already exists"**: Verifica que los nombres de recursos no estén duplicados
-- **"Network not found"**: Verifica que la VNet existe y el nombre es correcto
-- **"Subnet conflict"**: Verifica que el rango de subnet no se sobrelape con otros
+**"Resource already exists"**
+- Verify resource names are not duplicated
+- Check if resources from previous deployment still exist
+- Review terraform state: `terraform state list`
 
-## Limpieza
+**"Network not found"**
+- Verify VNet exists and name is correct
+- Ensure you're in the correct subscription: `az account show`
+- Check resource group name matches existing RG
 
-Para eliminar todos los recursos:
+**"Subnet conflict"**
+- Verify subnet range doesn't overlap with existing subnets
+- Check VNet address space includes your subnet range
+- Review existing subnets: `az network vnet subnet list`
+
+**"Invalid value for input variable"**
+- Check AVM module version compatibility
+- Verify parameter names match module requirements
+- See [AVM_MODULES.md](AVM_MODULES.md) for correct parameter names
+- Review terraform.tfvars syntax
+
+**AVM Module Errors**
+- NSG rules require explicit `name` attribute
+- VM module uses `sku_size` not `vm_size`
+- Data disks use `data_disk_managed_disks` not `data_disks`
+- Network interface subnet uses `private_ip_subnet_resource_id`
+- SSH keys must be in list format in `account_credentials`
+- OS type must be specified via `os_type` variable
+
+### Common Issues
+
+**Auto-Shutdown Not Working**
+- Verify `enable_auto_shutdown = true` in tfvars
+- Check notification email is valid (if enabled)
+- Ensure timezone is correct for your region
+
+**JIT Access Not Working**
+- Verify JIT is enabled in tfvars
+- Check Azure Security Center is configured
+- Ensure proper RBAC permissions
+
+**SSH Connection Refused**
+- Verify NSG rules allow SSH from your IP
+- Check if VM is running
+- Verify public IP is assigned
+- If using JIT, request access first
+
+## Cleanup
+
+To remove all deployed resources:
 
 ```bash
 terraform destroy
 ```
 
-**Nota**: Esto NO eliminará el Resource Group ni la VNet (ya que son recursos existentes referenciados via data sources).
+**Note**: This will NOT delete the Resource Group or VNet (since they're referenced as existing resources via data sources).
 
-## Referencias
+To clean up specific resources:
+```bash
+# Remove specific resource
+terraform destroy -target=module.vm
 
+# Remove multiple resources
+terraform destroy -target=module.vm -target=module.nsg
+```
+
+## Best Practices
+
+### Cost Optimization
+- ✅ Enable auto-shutdown for non-production environments
+- ✅ Use appropriate VM sizes (don't over-provision)
+- ✅ Consider Reserved Instances for production
+- ✅ Use Azure Hybrid Benefit if applicable
+
+### Performance
+- ✅ Use Premium SSD for OS and data disks
+- ✅ Enable accelerated networking (if VM size supports it)
+- ✅ Place VM in appropriate availability zone
+- ✅ Monitor disk and network metrics
+
+### Reliability
+- ✅ Deploy across availability zones (configured via variable)
+- ✅ Configure Azure Backup
+- ✅ Test disaster recovery procedures
+- ✅ Monitor VM health and metrics
+
+### Security
+- ✅ Use JIT access for SSH (included)
+- ✅ Restrict NSG rules to specific IPs
+- ✅ Enable encryption at rest
+- ✅ Use managed identities instead of credentials
+- ✅ Regularly update OS and software
+
+## Azure Verified Modules Benefits
+
+This deployment leverages AVM modules which. For detailed information about the specific AVM modules used in this deployment, including version tracking and implementation details, see [AVM_MODULES.md](AVM_MODULES.md).
+
+
+## References
+
+### Documentation
 - [Oracle ZDM Documentation](https://docs.oracle.com/en/database/oracle/zero-downtime-migration/)
+- [Azure Verified Modules](https://azure.github.io/Azure-Verified-Modules/)
 - [Terraform Azure Provider](https://registry.terraform.io/providers/hashicorp/azurerm/latest/docs)
 - [Azure VM Best Practices](https://learn.microsoft.com/en-us/azure/virtual-machines/linux/tutorial-manage-vm)
+
+### AVM Module References
+- [AVM VM Module](https://github.com/Azure/terraform-azurerm-avm-res-compute-virtualmachine)
+- [AVM NSG Module](https://github.com/Azure/terraform-azurerm-avm-res-network-networksecuritygroup)
+- [AVM Public IP Module](https://github.com/Azure/terraform-azurerm-avm-res-network-publicipaddress)
+
+### Examples
+- [Linux VM with SSH Auth](https://github.com/Azure/terraform-azurerm-avm-res-compute-virtualmachine/tree/main/examples/linux_ubuntu_w_ssh_auth)
+- [NSG with Rules](https://github.com/Azure/terraform-azurerm-avm-res-network-networksecuritygroup/tree/main/examples/example_with_NSG_rule)
+
+---
+
+**Version**: 1.0.0  
+**Last Updated**: 2026-01-29  
+**Terraform Version**: >= 1.10.0  
+**Azure Provider**: ~> 4.0  
+**Azure API Provider**: ~> 2.0  
+**Architecture**: Azure Verified Modules (AVM)

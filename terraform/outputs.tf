@@ -8,12 +8,12 @@
 
 output "vm_name" {
   description = "Name of the ZDM Service Host VM"
-  value       = azurerm_linux_virtual_machine.zdm.name
+  value       = module.vm.name
 }
 
 output "vm_public_ip" {
   description = "Public IP address of the ZDM VM"
-  value       = azurerm_public_ip.zdm.ip_address
+  value       = module.public_ip.public_ip_address
 }
 
 output "admin_username" {
@@ -23,22 +23,22 @@ output "admin_username" {
 
 output "zdm_vm_id" {
   description = "Resource ID of the ZDM Service Host VM"
-  value       = azurerm_linux_virtual_machine.zdm.id
+  value       = module.vm.resource_id
 }
 
 output "zdm_vm_name" {
   description = "Name of the ZDM Service Host VM (deprecated, use vm_name)"
-  value       = azurerm_linux_virtual_machine.zdm.name
+  value       = module.vm.name
 }
 
 output "zdm_vm_private_ip" {
   description = "Private IP address of the ZDM VM"
-  value       = azurerm_network_interface.zdm.private_ip_address
+  value       = module.vm.virtual_machine_azurerm.private_ip_address
 }
 
 output "zdm_vm_public_ip" {
   description = "Public IP address of the ZDM VM (deprecated, use vm_public_ip)"
-  value       = azurerm_public_ip.zdm.ip_address
+  value       = module.public_ip.public_ip_address
 }
 
 # ----------------------------------------------------------------------------
@@ -47,7 +47,7 @@ output "zdm_vm_public_ip" {
 
 output "ssh_connection_command" {
   description = "SSH command to connect to ZDM VM"
-  value       = "ssh -i ${var.ssh_private_key_file} ${var.admin_username}@${azurerm_public_ip.zdm.ip_address}"
+  value       = "ssh -i ${var.ssh_private_key_file} ${var.admin_username}@${module.public_ip.public_ip_address}"
 }
 
 # ----------------------------------------------------------------------------
@@ -104,7 +104,7 @@ output "next_steps" {
     ZDM Service Host deployed successfully!
     
     1. Connect to VM:
-       ssh -i ${var.ssh_private_key_file} ${var.admin_username}@${azurerm_public_ip.zdm.ip_address}
+       ssh -i ${var.ssh_private_key_file} ${var.admin_username}@${module.public_ip.public_ip_address}
     
     2. Verify data disk is mounted:
        df -h | grep /u01
@@ -136,4 +136,13 @@ output "auto_shutdown_enabled" {
 output "auto_shutdown_time" {
   description = "Scheduled auto-shutdown time (local timezone)"
   value       = var.enable_auto_shutdown ? "${substr(var.auto_shutdown_time, 0, 2)}:${substr(var.auto_shutdown_time, 2, 2)} ${var.auto_shutdown_timezone}" : "Not configured"
+}
+
+# ----------------------------------------------------------------------------
+# Availability Zone Information
+# ----------------------------------------------------------------------------
+
+output "availability_zone" {
+  description = "Availability zone where the VM is deployed"
+  value       = local.selected_zone
 }

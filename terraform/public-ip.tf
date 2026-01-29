@@ -1,17 +1,27 @@
 # ============================================================================
-# Public IP Address for ZDM VM
+# Public IP Address - Azure Verified Module (AVM)
 # ============================================================================
-# Creates a static public IP for SSH access to the ZDM Service Host
-# Uses native azurerm resource for simplicity
+# Deploys static public IP for SSH access to ZDM Service Host using AVM
+# Uses Azure Verified Module for consistent, tested configuration
+#
+# AVM Module: avm/res/network/public-ip-address
+# Reference: https://github.com/Azure/terraform-azurerm-avm-res-network-publicipaddress
 # ============================================================================
 
-resource "azurerm_public_ip" "zdm" {
+module "public_ip" {
+  source = "Azure/avm-res-network-publicipaddress/azurerm"
+  version = "0.2.1"
+
+  # Naming and location
   name                = "${var.vm_name}-pip"
-  location            = data.azurerm_resource_group.zdm.location
   resource_group_name = data.azurerm_resource_group.zdm.name
+  location            = data.azurerm_resource_group.zdm.location
 
-  allocation_method = "Static"
-  sku               = "Standard"
+  # IP configuration
+  allocation_method       = "Static"
+  sku                    = "Standard"
+  idle_timeout_in_minutes = 4
 
+  # Tags
   tags = local.common_tags
 }
