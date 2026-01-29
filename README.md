@@ -1,6 +1,22 @@
 # Oracle Zero Downtime Migration (ZDM) Service Host - Azure Deployment
 
-✅ **Production-Ready** - Fully automated Terraform + Ansible deployment of Oracle ZDM 21.5.2 Service Host on Azure.
+**Automated Infrastructure-as-Code deployment of Oracle ZDM on Azure** - Deploy a production-ready Oracle Linux 8.10 VM with Oracle Zero Downtime Migration (ZDM) 21.5.2 fully installed and configured, ready for database migration scenarios.
+
+## Overview
+
+This repository provides a complete automation solution to deploy and configure an Oracle ZDM Service Host on Microsoft Azure using:
+- **Terraform**: Provisions Azure infrastructure (VM, networking, storage, security)
+- **Ansible**: Installs and configures Oracle ZDM software with all prerequisites
+
+**End Result**: A fully operational Oracle Linux 8.10 VM with ZDM 21.5.2 installed, configured, and ready to orchestrate zero-downtime database migrations from on-premises or cloud sources to Oracle Database@Azure.
+
+## Use Case
+
+Deploy this solution when you need:
+- A dedicated ZDM Service Host for Oracle database migrations to Azure
+- Automated, repeatable infrastructure for migration projects
+- Pre-configured environment meeting all Oracle ZDM prerequisites
+- Production-ready setup with security best practices (JIT access, managed identity, NSG rules)
 
 ## Status
 
@@ -11,17 +27,38 @@
 
 ## Quick Start
 
-```bash
-# 1. Configure
-cp .env.example .env
-nano .env  # Edit with your Azure values
+Deploy a complete ZDM environment in under 5 minutes:
 
-# 2. Deploy everything (3-5 minutes)
+```bash
+# 1. Configure deployment parameters
+cp .env.example .env
+nano .env  # Set Azure subscription, resource group, VNet, and ZDM admin credentials
+
+# 2. Execute automated deployment (Terraform + Ansible)
 DEPLOYMENT_MODE=fresh ./deploy-zdm.sh
 
-# 3. Validate
+# 3. Verify ZDM installation
 ssh zdmadmin@<VM_IP> "sudo su - zdmuser -c 'zdmcli query image'"
 ```
+
+**Result**: Oracle Linux 8.10 VM with ZDM 21.5.2 installed, service started, ready for migration operations.
+
+## What Gets Deployed
+
+### Infrastructure (Terraform)
+- **Virtual Machine**: Oracle Linux 8.10, Standard_D4s_v3 (4 vCPUs, 16GB RAM)
+- **Storage**: 64GB Premium SSD (OS) + 128GB Premium SSD (ZDM data at /u01)
+- **Networking**: VNet integration, static public IP, Network Security Group with SSH rules
+- **Security**: JIT SSH access policy, User-Assigned Managed Identity for secure downloads
+- **Cost Optimization**: Auto-shutdown schedule (configurable)
+
+### Configuration (Ansible)
+- **ZDM Software**: Oracle ZDM 21.5.2 installed and configured
+- **System Prerequisites**: Swap space (2GB), required packages (libnsl, MySQL connector), kernel parameters
+- **User Management**: Dedicated `zdmuser` with proper groups and permissions
+- **Network Setup**: NTP synchronization (chrony), DNS resolution, /etc/hosts configuration
+- **SSH Keys**: RSA 4096-bit keys in PEM format (ZDM requirement)
+- **Service Startup**: ZDM service automatically started and validated
 
 ## Features
 
@@ -50,7 +87,7 @@ The diagram shows the complete Azure infrastructure deployed by Terraform and co
 
 ### VM Configuration
 
-Oracle Linux 8 VM with ZDM 21.5.2, 2GB swap, automated package installation, and service configuration.
+**Deployed Platform**: Oracle Linux 8.10 with ZDM 21.5.2
 
 ```
 VM: Standard_D4s_v3 (4 vCPUs, 16GB RAM)
@@ -61,6 +98,8 @@ VM: Standard_D4s_v3 (4 vCPUs, 16GB RAM)
 ├── ZDM Base: /u01/app/zdmbase
 └── Software: /u01/app/software
 ```
+
+**Post-Deployment State**: ZDM service running, ready to accept migration workflows.
 
 ## Deployment Modes
 
@@ -111,12 +150,19 @@ DEPLOYMENT_MODE=ansible-only ./deploy-zdm.sh --from-step step5
 
 See `./deploy-zdm.sh --help` for complete documentation.
 
-## Prerequisites
+Before deploying, ensure you have:
 
-- Azure subscription with existing Resource Group and VNet
-- Terraform >= 1.5.0
-- Ansible >= 2.15
-- Azure CLI (authenticated: `az login`)
+- **Azure Environment**: 
+  - Active Azure subscription
+  - Existing Resource Group and Virtual Network
+  - Permissions to create VMs, NICs, NSGs, and Public IPs
+- **Local Tools**:
+  - Terraform >= 1.5.0
+  - Ansible >= 2.15
+  - Azure CLI (authenticated: `az login`)
+  - SSH key pair (RSA format recommended)
+- **Oracle ZDM Software**: 
+  -ticated: `az login`)
 - SSH key pair (RSA format)
 - **ZDM Software**: Download from Oracle and place in `./software/` directory
   - See **[ZDM Download Guide](./docs/ZDM_DOWNLOAD_GUIDE.md)** for detailed instructions
@@ -141,22 +187,45 @@ sudo su - zdmuser -c '/u01/app/zdmhome/bin/zdmservice start'
 | VM | Standard_D4s_v3 (4 vCPU, 16GB RAM) |
 | OS Disk | 64GB Premium SSD |
 | Data Disk | 128GB Premium SSD mounted at /u01 |
-| Swap | 2GB file at /swapfile |
-| Network | Static Public IP, NSG with SSH rules |
-| JIT Access | 3-hour SSH access policy |
-| ZDM Version | 21.5.2 |
-
-## Post-Deployment
-
-ZDM is installed and configured. Service should be running:
+Your ZDM Service Host is ready for migration operations:
 
 ```bash
-# Check service status
+# Verify ZDM service status
 ssh zdmadmin@<VM_IP> "sudo su - zdmuser -c '/u01/app/zdmhome/bin/zdmservice status'"
 
-# View logs
+# Check available images
+ssh zdmadmin@<VM_IP> "sudo su - zdmuser -c 'zdmcli query image'"
+
+# View ZDM logs
 ssh zdmadmin@<VM_IP> "sudo tail -f /u01/app/zdmbase/crsdata/*/rhp/logs/*.log"
 ```
+
+**Next Steps**: Configure source and target database connections, then initiate migration workflows using `zdmcli`.
+
+## Deployed Resources
+
+### Azure Infrastructure
+
+| Resource | Configuration | Purpose |
+|----------|--------------|---------|
+| Virtual Machine | Standard_D4s_v3 (4 vCPU, 16GB RAM) | ZDM Service Host |
+| OS Disk | 64GB Premium SSD | Oracle Linux 8.10 system |
+| Data Disk | 128GB Premium SSD @ /u01 | ZDM software and logs |
+| Swap | 2GB file @ /swapfile | Oracle installer requirement |
+| Network | Static Public IP, NSG with SSH | Secure remote access |
+| JIT Access | 3-hour SSH access policy | Enhanced security |
+| Managed Identity | User-assigned | Secure Azure Storage access |
+
+### Software Stack
+
+| Component | Version | Location |
+|-----------|---------|----------|
+| Operating System | Oracle Linux 8.10 | - |
+| Oracle ZDM | 21.5.2 | /u01/app/zdmhome |
+| ZDM Base | 21.5.2 | /u01/app/zdmbase |
+| MySQL | Embedded | Port 8899 |
+| Service User | zdmuser | Primary ZDM operator |
+| Admin User | zdmadmin | VM SSH access |
 
 ## Configuration Files
 
