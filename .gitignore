@@ -60,3 +60,7 @@ exclude/
 # SSH keys - CRITICAL: Never commit private keys
 temp_ssh_key
 temp_ssh_key.pub
+
+# Agent instruction files
+**/AGENTS.md
+AGENTS.md
